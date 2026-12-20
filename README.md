@@ -16,7 +16,9 @@
 | `src/features.js` | 网络输入编码 |
 | `src/net.js` | Q 网络前向(LSTM + MLP,float32) |
 | `models/rl-v1.16.1.*` | guandan-rl v1.16.1 随包网络(768 宽、LSTM 384、读最近 96 手;530 万参数,float16 10.6 MB) |
+| `web/` | 网页版:真人对 3 个 AI(沿用六六八十分的设计;AI 跑在 Web Worker) |
 | `test/check-ref.js` | 与原版对账 |
+| `test/web-e2e.js` | 网页版整局测试(6 个设备尺寸) |
 | `tools/ref/gen_ref.py` | 用原版生成对账数据 |
 | `tools/export_weights.py` | 原版 checkpoint → JS 权重 |
 | `tools/arena/` | 官方离线裁判下的互打脚本 |
@@ -24,10 +26,13 @@
 ## 跑
 
 ```bash
+python3 -m http.server 8000      # 然后浏览器开 http://localhost:8000/web/
 node test/check-ref.js            # 默认对 test/data/ref-seed1.jsonl.gz(1 整场、808 步)
 node test/check-ref.js --no-net   # 只对规则和特征(快)
 ```
 
 ## 许可
+
+网页用的字体(Fraunces、Figtree、Noto Sans SC)是 OFL-1.1,许可在 `web/fonts/`。
 
 移植自 guandan-rl(MIT,Copyright (c) 2026 wlx7),原许可见 [`third_party/guandan-rl-LICENSE`](third_party/guandan-rl-LICENSE)。

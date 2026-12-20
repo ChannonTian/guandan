@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#F5EDDC">
+<title>六六掼蛋</title>
+<link rel="stylesheet" href="ds/fonts.css">
+<link rel="stylesheet" href="ds/liuliu-tokens.css">
+<link rel="stylesheet" href="play.css">
+</head>
+<body>
+<div id="game" class="idle">
+  <header class="topbar">
+    <span class="logo leo-avatar" aria-hidden="true"></span>
+    <span class="chip level-chip" id="levelChip" title="当前级牌"><small>打</small><span class="num" id="levelNum">2</span><small id="wildNote">♥2 配</small></span>
+    <span class="chip teams-chip" id="teamsChip"><small>我方</small><span class="num" id="lvUs">2</span><span class="sep"></span><small>对方</small><span class="num" id="lvThem">2</span></span>
+    <span class="spacer"></span>
+    <button class="icon-btn" id="autoBtn" title="托管" aria-label="托管" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M9 16.5h6"/></svg>
+    </button>
+    <button class="icon-btn" id="setBtn" title="设置" aria-label="设置">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <main class="arena" id="arena">
+    <div class="felt"></div>
+    <!-- 座位:0 我(下) 1 下家(右) 2 对家(上) 3 上家(左);出牌顺序 0→1→2→3 -->
+    <section class="seat s2" data-seat="2"><div class="label"><span class="ava">对</span><span class="name">对家</span><span class="tags"></span></div><div class="played"></div></section>
+    <section class="seat s3" data-seat="3"><div class="label"><span class="ava">上</span><span class="name">上家</span><span class="tags"></span></div><div class="played"></div></section>
+    <section class="seat s1" data-seat="1"><div class="label"><span class="ava">下</span><span class="name">下家</span><span class="tags"></span></div><div class="played"></div></section>
+    <section class="seat s0" data-seat="0"><div class="label"><span class="ava">我</span><span class="name">我</span><span class="tags"></span></div><div class="played"></div></section>
+    <div class="notice" id="notice" hidden></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <div class="hand-area" id="handArea"><div id="hand" role="group" aria-label="手牌"></div></div>
+
+  <footer class="action-bar" id="actionBar">
+    <span class="prompt" id="prompt"></span>
+    <div class="acts">
+      <button class="btn" id="passBtn">不出</button>
+      <button class="btn" id="hintBtn">提示</button>
+      <button class="btn primary" id="playBtn">出牌</button>
+    </div>
+  </footer>
+
+  <div class="interp" id="interp" hidden><div class="interp-title">这几张可以当作:</div><div class="interp-opts" id="interpOpts"></div><button class="btn quiet" id="interpCancel">取消</button></div>
+</div>
+
+<dialog id="resultDlg" class="sheet">
+  <h2 id="resTitle">本局结果</h2>
+  <ol class="res-order" id="resOrder"></ol>
+  <p class="res-line" id="resLine"></p>
+  <p class="res-note" id="resNote"></p>
+  <div class="sheet-acts"><button class="btn primary" id="nextBtn">下一局</button></div>
+</dialog>
+
+<dialog id="setDlg" class="sheet">
+  <h2>设置</h2>
+  <label class="row"><input type="checkbox" id="optAFail"> <span><b>打 A 三次不过退回 2</b><small>地方规则;国家竞技规则没有这一条。改了从新的一场开始。</small></span></label>
+  <label class="row"><span><b>AI 出牌速度</b></span>
+    <select id="optSpeed"><option value="250">快</option><option value="700" selected>中</option><option value="1400">慢</option></select></label>
+  <p class="res-note" id="setInfo"></p>
+  <div class="sheet-acts"><button class="btn" id="newMatchBtn">重新开一场</button><button class="btn primary" id="setClose">好</button></div>
+</dialog>
+
+<script type="module" src="play.js"></script>
+</body>
+</html>
