@@ -1,6 +1,7 @@
 /* 六六掼蛋:沿用六六八十分的设计(liuliu-tokens:纸色底、毛毡牌桌、墨描边贴纸卡、蜂蜜黄主按钮),按掼蛋改造 */
 :root{--leo-img:url(assets/leo.webp);--tap:var(--size-tap,44px)}
 *{box-sizing:border-box}
+html{color-scheme:light}
 html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:var(--font-sans);overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--teal);outline-offset:2px}

@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#F5EDDC">
 <title>六六掼蛋</title>
-<link rel="stylesheet" href="ds/fonts.css">
-<link rel="stylesheet" href="ds/liuliu-tokens.css">
-<link rel="stylesheet" href="play.css">
+<meta name="claude:search" content="掼蛋网页牌桌:你和三个 AI 打两副牌的掼蛋,从 2 打到过 A。点牌或横扫选牌,出牌、不出、提示、托管,进贡还贡和逢人配按国家竞技规则。毛毡牌桌、贴纸风格牌面,大小王是一只猫。">
+<link rel="stylesheet" href="web/ds/fonts.css">
+<link rel="stylesheet" href="web/ds/liuliu-tokens.css">
+<link rel="stylesheet" href="web/play.css">
 </head>
 <body>
 <div id="game" class="idle">
@@ -59,13 +60,13 @@
 
 <dialog id="setDlg" class="sheet">
   <h2>设置</h2>
-  <label class="row"><input type="checkbox" id="optAFail"> <span><b>打 A 三次不过退回 2</b><small>地方规则;国家竞技规则没有这一条。改了从新的一场开始。</small></span></label>
+  <label class="row"><input type="checkbox" id="optAFail"> <span><b>打 A 三次不过退回 2</b><small>地方规则;国家竞技规则没有这一条。改了要按下面的按钮从新的一场开始。</small></span></label>
   <label class="row"><span><b>AI 出牌速度</b></span>
     <select id="optSpeed"><option value="250">快</option><option value="700" selected>中</option><option value="1400">慢</option></select></label>
   <p class="res-note" id="setInfo"></p>
   <div class="sheet-acts"><button class="btn" id="newMatchBtn">重新开一场</button><button class="btn primary" id="setClose">好</button></div>
 </dialog>
 
-<script type="module" src="play.js"></script>
+<script type="module" src="web/play.js"></script>
 </body>
 </html>

@@ -235,6 +235,20 @@ export async function loadQNet(prefix) {
 }
 
 export async function loadQNetFromUrl(prefix) {
-  const [m, b] = await Promise.all([fetch(prefix + ".json").then((r) => r.json()), fetch(prefix + ".bin").then((r) => r.arrayBuffer())]);
+  const [m, b] = await Promise.all([fetch(prefix + ".json").then((r) => r.json()), fetchWeights(prefix)]);
   return new QNet(m, b);
+}
+
+// 权重优先取 .bin;取不到(有的托管只认文本类型)再取 base64 文本版 .bin.b64.txt(tools/b64-weights.sh 生成)。
+async function fetchWeights(prefix) {
+  const r = await fetch(prefix + ".bin").catch(() => null);
+  if (r && r.ok) return r.arrayBuffer();
+  const t = await fetch(prefix + ".bin.b64.txt").then((x) => {
+    if (!x.ok) throw new Error("权重文件取不到:" + prefix + ".bin");
+    return x.text();
+  });
+  const bin = atob(t.replace(/\s+/g, ""));
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u.buffer;
 }

@@ -2,3 +2,4 @@ node_modules/
 *.log
 /ref*.jsonl
 test/out/
+dist/

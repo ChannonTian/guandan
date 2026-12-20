@@ -491,26 +491,31 @@ $("#autoBtn").onclick = () => {
 $("#setBtn").onclick = () => {
   $("#optAFail").checked = (st.rules.aFailLimit || 0) > 0;
   $("#optSpeed").value = String(settings.speed);
+  syncNewBtn();
   const avg = aiMs.length ? aiMs.reduce((a, b) => a + b, 0) / aiMs.length : 0;
   if (aiMs.length) $("#setInfo").textContent = `AI 平均每步 ${avg.toFixed(0)} ms(${aiMs.length} 步,最慢 ${Math.max(...aiMs).toFixed(0)} ms)`;
   $("#setDlg").showModal();
 };
 $("#optSpeed").onchange = (e) => { settings.speed = +e.target.value; save(); };
-$("#optAFail").onchange = (e) => {
-  const want = e.target.checked ? 3 : 0;
-  if (want === (st.rules.aFailLimit || 0)) return;
-  if (st.log.length && !confirm("改规则要重新开一场,当前这一场作废。继续吗?")) { e.target.checked = !e.target.checked; return; }
-  newMatch({ aFailLimit: want });
-  render();
-  schedule();
+// 改规则 / 重开:当前一场作废,所以「重新开一场」要点两次(沙盒里不能用 confirm)
+const syncNewBtn = () => {
+  const want = $("#optAFail").checked ? 3 : 0;
+  const changed = want !== (st.rules.aFailLimit || 0);
+  const b = $("#newMatchBtn");
+  b.dataset.armed = "";
+  b.textContent = changed ? "按新规则开一场" : "重新开一场";
+  b.classList.toggle("primary", changed);
 };
+$("#optAFail").onchange = syncNewBtn;
 $("#newMatchBtn").onclick = () => {
-  if (st.log.length && !confirm("重新开一场?当前这一场作废。")) return;
+  const b = $("#newMatchBtn");
+  if (st.log.length && !b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "当前这场作废,再点一次"; return; }
   $("#setDlg").close();
-  newMatch();
+  newMatch({ aFailLimit: $("#optAFail").checked ? 3 : 0 });
   render();
   schedule();
 };
+$("#setDlg").addEventListener("close", () => { $("#optAFail").checked = (st.rules.aFailLimit || 0) > 0; });
 $("#setClose").onclick = () => $("#setDlg").close();
 
 // ---------------- 尺寸 ----------------

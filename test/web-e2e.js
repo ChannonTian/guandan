@@ -42,7 +42,7 @@ for (const sz of SIZES) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  await page.goto(`http://localhost:${PORT}/web/index.html`);
+  await page.goto(`http://localhost:${PORT}/index.html`);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => window.__gd && document.querySelector("#setInfo").textContent.includes("网络"), null, { timeout: 60000 });
