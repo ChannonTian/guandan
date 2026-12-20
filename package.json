@@ -1,0 +1,9 @@
+{
+  "name": "guandan",
+  "private": true,
+  "type": "module",
+  "description": "掼蛋:规则引擎 + AI(JS,浏览器可直接跑)",
+  "scripts": {
+    "check-ref": "node test/check-ref.js"
+  }
+}

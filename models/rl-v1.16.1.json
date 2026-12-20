@@ -1,0 +1,179 @@
+{
+ "format": "guandan-js-weights-1",
+ "dtype": "float16",
+ "config": {
+  "hidden": 768,
+  "lstm": 384,
+  "head_layers": 4,
+  "preset": "large",
+  "belief": true,
+  "ntp": false,
+  "oracle_head": true,
+  "oracle": false,
+  "hist_len": 96,
+  "arch": "lstm",
+  "tf_dim": 128,
+  "tf_layers": 4,
+  "tf_heads": 4,
+  "sf": true
+ },
+ "tensors": [
+  {
+   "name": "lstm.weight_ih_l0",
+   "shape": [
+    1536,
+    140
+   ],
+   "offset": 0,
+   "length": 215040
+  },
+  {
+   "name": "lstm.weight_hh_l0",
+   "shape": [
+    1536,
+    384
+   ],
+   "offset": 215040,
+   "length": 589824
+  },
+  {
+   "name": "lstm.bias_ih_l0",
+   "shape": [
+    1536
+   ],
+   "offset": 804864,
+   "length": 1536
+  },
+  {
+   "name": "lstm.bias_hh_l0",
+   "shape": [
+    1536
+   ],
+   "offset": 806400,
+   "length": 1536
+  },
+  {
+   "name": "state_mlp.0.weight",
+   "shape": [
+    768,
+    1960
+   ],
+   "offset": 807936,
+   "length": 1505280
+  },
+  {
+   "name": "state_mlp.0.bias",
+   "shape": [
+    768
+   ],
+   "offset": 2313216,
+   "length": 768
+  },
+  {
+   "name": "state_mlp.2.weight",
+   "shape": [
+    768,
+    768
+   ],
+   "offset": 2313984,
+   "length": 589824
+  },
+  {
+   "name": "state_mlp.2.bias",
+   "shape": [
+    768
+   ],
+   "offset": 2903808,
+   "length": 768
+  },
+  {
+   "name": "head.0.0.weight",
+   "shape": [
+    768,
+    1214
+   ],
+   "offset": 2904576,
+   "length": 932352
+  },
+  {
+   "name": "head.0.0.bias",
+   "shape": [
+    768
+   ],
+   "offset": 3836928,
+   "length": 768
+  },
+  {
+   "name": "head.0.2.weight",
+   "shape": [
+    768,
+    768
+   ],
+   "offset": 3837696,
+   "length": 589824
+  },
+  {
+   "name": "head.0.2.bias",
+   "shape": [
+    768
+   ],
+   "offset": 4427520,
+   "length": 768
+  },
+  {
+   "name": "head.0.4.weight",
+   "shape": [
+    768,
+    768
+   ],
+   "offset": 4428288,
+   "length": 589824
+  },
+  {
+   "name": "head.0.4.bias",
+   "shape": [
+    768
+   ],
+   "offset": 5018112,
+   "length": 768
+  },
+  {
+   "name": "head.0.6.weight",
+   "shape": [
+    384,
+    768
+   ],
+   "offset": 5018880,
+   "length": 294912
+  },
+  {
+   "name": "head.0.6.bias",
+   "shape": [
+    384
+   ],
+   "offset": 5313792,
+   "length": 384
+  },
+  {
+   "name": "head.1.weight",
+   "shape": [
+    1,
+    384
+   ],
+   "offset": 5314176,
+   "length": 384
+  },
+  {
+   "name": "head.1.bias",
+   "shape": [
+    1
+   ],
+   "offset": 5314560,
+   "length": 1
+  }
+ ],
+ "source": "guandan-medium.pt",
+ "meta": {
+  "saved_at": 1796142060.4144323
+ }
+}
