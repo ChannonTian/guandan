@@ -1,0 +1,44 @@
+# GitHub Pages 测试版:只发网页要用的静态文件(index.html、web/、src/、models/),文档和工具不上站。
+# 照 80fen 的做法拆 build / deploy 两个 job:deploy 失败时「Re-run failed jobs」只重跑发布、用同一个包。
+# 首次要在仓库 Settings → Pages → Source 选「GitHub Actions」,否则 configure-pages 会失败。
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: 拼站点目录
+        run: |
+          mkdir _site
+          cp -r index.html web src models _site/
+          cp third_party/guandan-rl-LICENSE _site/
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
