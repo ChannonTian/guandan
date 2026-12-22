@@ -38,7 +38,7 @@ const SIZES = [
 const browser = await chromium.launch();
 let fail = 0;
 for (const sz of SIZES) {
-  const ctx = await browser.newContext(sz);
+  const ctx = await browser.newContext({ ...sz, permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -49,6 +49,8 @@ for (const sz of SIZES) {
   await page.waitForFunction(() => window.__gd && document.querySelector("#setInfo").textContent.includes("网络"), null, { timeout: 60000 });
   await page.evaluate(() => { window.__gd.settings.speed = 0; });
   const issues = new Set();
+  await page.click("#memBtn"); // 记牌器开着打,版面更挤
+  let undos = 0;
   let rounds = 0, humanMoves = 0, shot = 0;
   const t0 = Date.now();
   while (rounds < ROUNDS && Date.now() - t0 < 600000) {
@@ -59,6 +61,21 @@ for (const sz of SIZES) {
     });
     if (state.dlg) {
       if (SHOTS && rounds === 0) await page.screenshot({ path: path.join(out, `${sz.name}-result.png`) });
+      // 记录页:本局每一手都在、整场表多一行
+      const lg = await page.evaluate(() => {
+        document.querySelector("#resultDlg").close();
+        document.querySelector("#logBtn").click();
+        const n = document.querySelectorAll("#logBody .lrow:not(.trib)").length;
+        document.querySelector("#tabMatch").click();
+        const m = document.querySelectorAll("#logBody .mtab tbody tr:not(.msep)").length;
+        document.querySelector("#tabRound").click();
+        document.querySelector("#logDlg").close();
+        document.querySelector("#resultDlg").showModal();
+        const j = window.__gd.g.history.length;
+        return { n, m, j };
+      });
+      if (lg.n !== lg.j) issues.add(`记录行数 ${lg.n} ≠ 出牌 ${lg.j}`);
+      if (lg.m !== rounds + 1) issues.add(`整场表 ${lg.m} 行,应 ${rounds + 1}`);
       rounds++;
       await page.click("#nextBtn");
       continue;
@@ -70,7 +87,7 @@ for (const sz of SIZES) {
         const vw = innerWidth, vh = innerHeight, bad = [];
         const cards = [...document.querySelectorAll("#hand .card")].map((e) => e.getBoundingClientRect());
         for (const r of cards) if (r.left < -1 || r.right > vw + 1 || r.bottom > vh + 1 || r.top < 0) bad.push("手牌出屏");
-        for (const sel of ["#setBtn", "#autoBtn", "#teamsChip", "#playBtn", "#passBtn", "#hintBtn", ".seat.s1 .label", ".seat.s3 .label", ".seat.s2 .label"]) {
+        for (const sel of ["#setBtn", "#autoBtn", "#memBtn", "#logBtn", "#sortBtn", "#undoBtn", "#memRow", "#teamsChip", "#playBtn", "#passBtn", "#hintBtn", ".seat.s1 .label", ".seat.s3 .label", ".seat.s2 .label"]) {
           const e = document.querySelector(sel); if (!e || e.hidden) continue;
           const r = e.getBoundingClientRect();
           if (r.left < 0 || r.right > vw || r.bottom > vh || r.top < 0) bad.push(sel + " 出屏");
@@ -79,9 +96,25 @@ for (const sz of SIZES) {
           const r = document.querySelector(`.seat.s${s} .played`).getBoundingClientRect();
           if (r.width && (r.left < 0 || r.right > vw)) bad.push(`座位${s}出牌出屏`);
         }
+        const bs = ["#sortBtn", "#undoBtn", "#passBtn", "#hintBtn", "#playBtn"].map((q) => document.querySelector(q)).filter((e) => e && !e.hidden).map((e) => e.getBoundingClientRect());
+        for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+          const A = bs[i], B = bs[j];
+          if (A.left < B.right - 1 && B.left < A.right - 1 && A.top < B.bottom - 1 && B.top < A.bottom - 1) bad.push("操作按钮重叠");
+        }
         return bad;
       });
       lay.forEach((x) => issues.add(x));
+      if (humanMoves === 2) await page.click("#sortBtn");
+      // 每 7 手悔一次:悔完还是轮到你、log 变短
+      if (humanMoves % 7 === 5 && !(await page.evaluate(() => document.querySelector("#undoBtn").disabled))) {
+        const before = await page.evaluate(() => window.__gd.st.log.length);
+        await page.click("#undoBtn");
+        const after = await page.evaluate(() => ({ n: window.__gd.st.log.length, cur: window.__gd.g.current }));
+        if (!(after.n < before && after.cur === 0)) issues.add("悔牌没退回");
+        undos++;
+        humanMoves++;
+        continue;
+      }
       if (SHOTS && shot < 2 && humanMoves % 6 === 3) { await page.screenshot({ path: path.join(out, `${sz.name}-${shot++}.png`) }); }
       // 1/5 的跟牌点「不出」,其余按提示第一手
       const canPass = await page.evaluate(() => !document.querySelector("#passBtn").disabled && !document.querySelector("#passBtn").hidden);
@@ -98,11 +131,25 @@ for (const sz of SIZES) {
     }
     await page.waitForTimeout(20);
   }
+  // 牌局代码:复制(无头里剪贴板可能不让写,会退到文本框)→ 导入 → 动作串不变
+  const rt = await page.evaluate(async () => {
+    const before = JSON.stringify(window.__gd.st.log);
+    document.querySelector("#setBtn").click();
+    document.querySelector("#copyCode").click();
+    await new Promise((r) => setTimeout(r, 300));
+    let code = document.querySelector("#importText").value;
+    if (!code) code = await navigator.clipboard.readText().catch(() => "");
+    document.querySelector("#importBox").hidden = false;
+    document.querySelector("#importText").value = code;
+    document.querySelector("#importGo").click();
+    return before === JSON.stringify(window.__gd.st.log) && code.startsWith("GD1.");
+  });
+  if (!rt) issues.add("牌局代码导入后不一致");
   const ms = await page.evaluate(() => window.__gd.aiMs);
   const avg = ms.reduce((a, b) => a + b, 0) / (ms.length || 1);
   const ok = errors.length === 0 && issues.size === 0 && rounds >= ROUNDS;
   if (!ok) fail++;
-  console.log(`${ok ? "OK  " : "FAIL"} ${sz.name.padEnd(15)} ${rounds} 局 真人 ${humanMoves} 手 AI ${ms.length} 步 平均 ${avg.toFixed(0)} ms 最慢 ${Math.max(0, ...ms).toFixed(0)} ms` +
+  console.log(`${ok ? "OK  " : "FAIL"} ${sz.name.padEnd(15)} ${rounds} 局 真人 ${humanMoves} 手(悔 ${undos}) AI ${ms.length} 步 平均 ${avg.toFixed(0)} ms 最慢 ${Math.max(0, ...ms).toFixed(0)} ms` +
     (issues.size ? " 版面:" + [...issues].join(",") : "") + (errors.length ? " 报错:" + errors.slice(0, 3).join(" | ") : ""));
   await ctx.close();
 }

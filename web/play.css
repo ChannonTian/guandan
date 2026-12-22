@@ -7,7 +7,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 
 #game{position:relative;isolation:isolate;height:100vh;height:100dvh;width:100%;max-width:1280px;margin:0 auto;display:grid;
-  grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) var(--hand-h,190px) auto;grid-template-areas:"top" "arena" "hand" "act";
+  grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) var(--hand-h,190px) auto;grid-template-areas:"top" "mem" "arena" "hand" "act";
   padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);overflow:hidden}
 
 /* ---------- 按钮 / 小药丸(与八十分同一套) ---------- */
@@ -90,7 +90,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .notice{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;max-width:86%;padding:10px 14px;border:2px solid var(--ink);border-radius:var(--radius-md);
   background:var(--cream);box-shadow:var(--shadow-card);font:700 14px/1.5 var(--font-sans);text-align:center}
 .notice .tcard{font-weight:900}
-.toast{position:absolute;left:50%;bottom:calc(var(--tcw,44px)*1.43 + 26px);transform:translateX(-50%);z-index:30;padding:8px 14px;border-radius:999px;
+.toast{position:absolute;left:50%;bottom:calc(var(--tcw,44px)*1.43 + 62px);transform:translateX(-50%);z-index:30;padding:8px 14px;border-radius:999px;
   background:var(--ink);color:var(--cream);font:800 14px/1 var(--font-sans);white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 
@@ -131,7 +131,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* ---------- 操作条 ---------- */
 .action-bar{grid-area:act;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px max(10px,env(safe-area-inset-bottom))}
-.action-bar .prompt{font:800 14px/1.2 var(--font-sans);color:var(--ink-soft);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.action-bar .tools{display:flex;gap:2px;min-width:0}
+.action-bar .tools .btn{padding:0 10px;font-size:14px}
+/* 轮到你:桌上、你出牌区上方的一行字(八十分的 turn-slot) */
+.turn-slot{position:absolute;left:50%;bottom:calc(var(--tcw,44px)*1.43 + 22px);transform:translateX(-50%);z-index:6;white-space:nowrap;
+  font:800 14px/1 var(--font-sans);color:var(--cream);opacity:.9;pointer-events:none}
+.turn-slot:empty{display:none}
+.turn-slot.mine{padding:7px 14px;border:2px solid var(--ink);border-radius:999px;background:var(--honey);color:var(--ink);opacity:1;box-shadow:var(--shadow-card)}
 .action-bar .acts{display:flex;gap:8px;flex:none}
 #game.idle .hand-area,#game.idle .action-bar .acts{visibility:hidden}
 #game.wait .action-bar .acts{opacity:.45;pointer-events:none}
@@ -164,7 +170,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 @media (max-width:400px){.topbar{gap:6px;padding-left:8px;padding-right:8px}.topbar .logo{display:none}.chip{padding:0 9px}}
 
 /* ---------- 矮横屏(手机横放):细顶栏、单行手牌、按钮浮在牌桌下角 ---------- */
-#game.m-l{grid-template-rows:auto minmax(0,1fr) var(--hand-h,96px);grid-template-areas:"top" "arena" "hand"}
+#game.m-l{grid-template-rows:auto auto minmax(0,1fr) var(--hand-h,96px);grid-template-areas:"top" "mem" "arena" "hand"}
 #game.m-l .topbar{padding:max(4px,env(safe-area-inset-top)) 8px 0;gap:6px}
 #game.m-l .topbar .logo{display:none}
 #game.m-l .chip,#game.m-l .icon-btn{height:32px}
@@ -174,10 +180,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 #game.m-l .seat.s3{flex-direction:row;align-items:center}
 #game.m-l .seat.s1{flex-direction:row-reverse;align-items:center}
 #game.m-l .action-bar{position:absolute;right:16px;bottom:calc(var(--hand-h,96px) + 6px);padding:0;z-index:25;background:none}
-#game.m-l .action-bar .prompt{position:fixed;left:16px;bottom:calc(var(--hand-h,96px) + 14px);color:var(--cream);font-size:13px}
+#game.m-l .action-bar{justify-content:flex-end;gap:6px}
+#game.m-l .action-bar .tools .btn{color:var(--cream)}
 #game.m-l .btn{min-height:38px;padding:0 13px}
 #game.m-l .btn.primary{min-width:80px;font-size:16px}
-#game.m-l .seat.s0{left:110px;right:240px}
+#game.m-l .seat.s0{left:80px;right:350px}
+#game.m-l .turn-slot{bottom:calc(var(--tcw,38px)*1.43 + 16px)}
 #game.m-l .interp{bottom:calc(var(--hand-h,96px) + 54px)}
 
 /* ---------- 宽屏 ---------- */
@@ -188,3 +196,64 @@ button{font:inherit;color:inherit;cursor:pointer}
 #game.m-w .label .ava{width:36px;height:36px;font-size:18px}
 #game.m-w .label .name{font-size:16px}
 #game.m-w .action-bar{padding:8px 20px 14px}
+
+/* ---------- 记牌器:顶栏下一条,还没露面的牌各剩几张 ---------- */
+.mem-row{grid-area:mem;display:flex;gap:2px;padding:0 10px 4px;overflow-x:auto;scrollbar-width:none}
+.mem-row[hidden]{display:none}
+.mem-row .mc{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 2px;border:1.5px solid var(--ink);border-radius:8px;background:var(--card-face)}
+.mem-row .mc b{font:900 12px/1 var(--font-num);white-space:nowrap}
+.mem-row .mc i{font:800 13px/1 var(--font-sans);font-style:normal;color:var(--brick)}
+.mem-row .mc.zero{opacity:.35}
+.mem-row .mc.jk b{font:800 10px/1 var(--font-sans)}
+.mem-row .mc.lv{background:var(--cream)}
+.mem-row .mc.wild{background:#F7D98B}.mem-row .mc.wild b{font:800 11px/1 var(--font-sans);color:var(--suit-heart)}
+#game.m-l .mem-row{padding:2px 8px 0}
+#game.m-l .mem-row .mc{flex-direction:row;gap:3px;padding:2px 4px}
+
+/* ---------- 记录 ---------- */
+.sheet.wide{width:min(94vw,560px);max-height:88dvh;display:flex;flex-direction:column}
+.sheet.wide[open]{display:flex}
+.log-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.log-head h2{margin:0}
+.tabs{display:flex;gap:6px}
+.tab{min-height:36px;padding:0 12px;font-size:14px;box-shadow:none}
+.tab.on{background:var(--ink);color:var(--cream)}
+.log-body{flex:1 1 auto;min-height:0;overflow:auto;margin-top:10px;padding-right:4px}
+.ltrick{margin:8px 0;padding:6px 8px;border:1.5px solid var(--line);border-radius:var(--radius-md);background:var(--card-face)}
+.ltrick .ln{font:800 12px/1 var(--font-sans);color:var(--ink-soft);margin-bottom:4px}
+.lrow{display:flex;align-items:center;gap:8px;min-height:30px;font:700 14px/1.3 var(--font-sans)}
+.lrow .who{flex:none;width:3em;color:var(--brick);font-weight:900}
+.lrow.us .who,.lrow.me .who{color:var(--teal)}
+.lrow .pass{color:var(--ink-faint)}
+.lrow .desc{font-size:12px;color:var(--ink-soft);white-space:nowrap}
+.lrow.trib{font-size:13px}
+.mini{display:inline-flex}
+.mini .card{--w:24px}
+.mini .card+.card{margin-left:-10px}
+.mini .card .bl{display:none}
+.mtab{width:100%;border-collapse:collapse;font:700 14px/1.3 var(--font-sans)}
+.mtab th,.mtab td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.mtab th{font-size:12px;color:var(--ink-soft)}
+.mtab tr.us td:nth-child(4){color:var(--teal)}
+.mtab tr.msep td{text-align:center;font-size:12px;color:var(--ink-soft);background:var(--cream)}
+
+/* ---------- 设置里的牌局代码 ---------- */
+.sheet .row.col{flex-direction:column;align-items:stretch}
+.code-acts{display:flex;gap:8px;flex-wrap:wrap}
+.code-acts .btn{min-height:38px;font-size:14px}
+.import{display:flex;flex-direction:column;gap:6px}
+.import[hidden]{display:none}
+.import textarea{font:13px/1.4 ui-monospace,monospace;padding:8px;border:2px solid var(--ink);border-radius:10px;background:var(--card-face);resize:vertical;width:100%}
+.sheet{max-height:92dvh;overflow:auto}
+
+/* 窄屏:顶栏按钮多了,缩一点;级牌芯片不写「♥X 配」 */
+@media (max-width:420px){.topbar .icon-btn{width:38px;height:38px;border-radius:12px}.topbar .icon-btn svg{width:19px;height:19px}#wildNote{display:none}.chip{height:36px}}
+@media (max-width:380px){.teams-chip .xl{display:none}.topbar{gap:4px}.chip{padding:0 8px}}
+@media (max-width:420px){
+  .action-bar{padding-left:8px;padding-right:8px;gap:4px}
+  .action-bar .acts{gap:6px}
+  .action-bar .acts .btn{padding:0 12px}
+  .action-bar .btn.primary{min-width:72px}
+  .action-bar .tools .btn{padding:0 7px;font-size:13px}
+}
+@media (max-width:340px){.topbar .icon-btn{width:33px}.topbar{padding-left:6px;padding-right:6px}}

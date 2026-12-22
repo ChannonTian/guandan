@@ -15,8 +15,14 @@
   <header class="topbar">
     <span class="logo leo-avatar" aria-hidden="true"></span>
     <span class="chip level-chip" id="levelChip" title="当前级牌"><small>打</small><span class="num" id="levelNum">2</span><small id="wildNote">♥2 配</small></span>
-    <span class="chip teams-chip" id="teamsChip"><small>我方</small><span class="num" id="lvUs">2</span><span class="sep"></span><small>对方</small><span class="num" id="lvThem">2</span></span>
+    <span class="chip teams-chip" id="teamsChip"><small>我<span class="xl">方</span></small><span class="num" id="lvUs">2</span><span class="sep"></span><small>对<span class="xl">方</span></small><span class="num" id="lvThem">2</span></span>
     <span class="spacer"></span>
+    <button class="icon-btn" id="memBtn" title="记牌器" aria-label="记牌器" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M4 15h16M10 4v16M15 4v16"/></svg>
+    </button>
+    <button class="icon-btn" id="logBtn" title="记录" aria-label="出牌记录与整场">
+      <svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
+    </button>
     <button class="icon-btn" id="autoBtn" title="托管" aria-label="托管" aria-pressed="false">
       <svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M9 16.5h6"/></svg>
     </button>
@@ -24,6 +30,7 @@
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
     </button>
   </header>
+  <div class="mem-row" id="memRow" hidden aria-label="记牌器:还没出现的牌"></div>
 
   <main class="arena" id="arena">
     <div class="felt"></div>
@@ -33,13 +40,17 @@
     <section class="seat s1" data-seat="1"><div class="label"><span class="ava">下</span><span class="name">下家</span><span class="tags"></span></div><div class="played"></div></section>
     <section class="seat s0" data-seat="0"><div class="label"><span class="ava">我</span><span class="name">我</span><span class="tags"></span></div><div class="played"></div></section>
     <div class="notice" id="notice" hidden></div>
+    <div class="turn-slot" id="prompt" aria-live="polite"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </main>
 
   <div class="hand-area" id="handArea"><div id="hand" role="group" aria-label="手牌"></div></div>
 
   <footer class="action-bar" id="actionBar">
-    <span class="prompt" id="prompt"></span>
+    <div class="tools">
+      <button class="btn quiet" id="sortBtn" title="切换手牌排法">理牌</button>
+      <button class="btn quiet" id="undoBtn" title="退回到你上一手出牌之前">悔牌</button>
+    </div>
     <div class="acts">
       <button class="btn" id="passBtn">不出</button>
       <button class="btn" id="hintBtn">提示</button>
@@ -63,9 +74,22 @@
   <label class="row"><input type="checkbox" id="optAFail"> <span><b>打 A 三次不过退回 2</b><small>地方规则;国家竞技规则没有这一条。改了要按下面的按钮从新的一场开始。</small></span></label>
   <label class="row"><span><b>AI 出牌速度</b></span>
     <select id="optSpeed"><option value="250">快</option><option value="700" selected>中</option><option value="1400">慢</option></select></label>
+  <label class="row"><input type="checkbox" id="optSound"> <span><b>音效</b><small>出牌、炸弹、轮到你时提示音。</small></span></label>
+  <div class="row col"><span><b>牌局代码</b><small>出问题时复制下来发给我们,可以原样重放;也能贴进来接着打别人的局。</small></span>
+    <div class="code-acts"><button class="btn" id="copyCode">复制当前牌局</button><button class="btn" id="showImport">导入…</button></div>
+    <div class="import" id="importBox" hidden><textarea id="importText" rows="3" placeholder="把牌局代码贴在这里"></textarea><button class="btn" id="importGo">导入并接着打</button></div>
+  </div>
   <p class="res-note" id="setInfo"></p>
-  <p class="res-note">测试版 v0.1.0 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
+  <p class="res-note" id="seedInfo"></p>
+  <p class="res-note">测试版 v0.2.0 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
   <div class="sheet-acts"><button class="btn" id="newMatchBtn">重新开一场</button><button class="btn primary" id="setClose">好</button></div>
+</dialog>
+
+<dialog id="logDlg" class="sheet wide">
+  <div class="log-head"><h2>记录</h2>
+    <div class="tabs" role="tablist"><button class="btn tab on" id="tabRound" role="tab">本局出牌</button><button class="btn tab" id="tabMatch" role="tab">整场</button></div></div>
+  <div class="log-body" id="logBody"></div>
+  <div class="sheet-acts"><button class="btn primary" id="logClose">关闭</button></div>
 </dialog>
 
 <script type="module" src="web/play.js"></script>

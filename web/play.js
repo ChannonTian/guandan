@@ -14,7 +14,7 @@ const STORE = "guandan.web.v1";
 // ---------------- 状态 ----------------
 let st = null; // {seed, rules, log}
 let g = null;
-const settings = { speed: 700, auto: false };
+const settings = { speed: 700, auto: false, mem: false, sound: true, sort: "rank" };
 let shown = [null, null, null, null]; // 每个座位本轮桌上显示的出牌
 let shownTrick = -1;
 let lastNonPass = -1;
@@ -25,6 +25,9 @@ let resultShownFor = -1;
 let busy = false;
 let aiMs = [];
 let freshSeat = -1; // 刚出牌的座位:只有它的牌做弹出动画
+// 本场流水(由 act 记,重放时一起重建):每个动作谁做的、第几局第几轮 —— 悔牌、记录页用
+let journal = []; // {i, seat, round, trick, ret, mv} 或 {i, n:true}
+let rounds = []; // 每局结束:{roundNo, level, banker, ...lastResult}
 
 // ---------------- AI 线程 ----------------
 const worker = new Worker(new URL("./ai-worker.js", import.meta.url), { type: "module" });
@@ -54,21 +57,27 @@ function save() {
   try { localStorage.setItem(STORE, JSON.stringify({ ...st, settings })); } catch {}
 }
 function newMatch(rules) {
-  st = { seed: (Math.random() * 2 ** 32) >>> 0, rules: rules || st?.rules || { aFailLimit: 0 }, log: [] };
-  g = new Game(st.seed, st.rules);
-  resetRoundView();
+  rebuild((Math.random() * 2 ** 32) >>> 0, rules || st?.rules || { aFailLimit: 0 }, []);
   resultShownFor = -1;
   save();
+}
+/** 从种子 + 规则 + 动作串重建整场(读档、悔牌、导入都走这里)。 */
+function rebuild(seed, rules, log) {
+  st = { seed, rules, log: [], undos: st && st.seed === seed ? st.undos || 0 : 0 };
+  g = new Game(seed, rules);
+  journal = [];
+  rounds = [];
+  resetRoundView();
+  for (const a of log) act(a, true);
+  freshSeat = -1;
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || "null");
     if (s && s.settings) Object.assign(settings, s.settings);
     if (s && Number.isInteger(s.seed) && Array.isArray(s.log)) {
-      st = { seed: s.seed, rules: s.rules, log: [] };
-      g = new Game(st.seed, st.rules);
-      resetRoundView();
-      for (const a of s.log) act(a, true);
+      rebuild(s.seed, s.rules, s.log);
+      st.undos = s.undos || 0;
       resultShownFor = st.log.length; // 刷新后不重复弹结果:停在结算页的,下面 render 会重新弹
       if (g.phase === Phase.RoundOver || g.phase === Phase.MatchOver) resultShownFor = -1;
       return;
@@ -89,6 +98,7 @@ function resetRoundView() {
 /** 执行一个动作(出牌 / 还贡 / 下一局),记进 log。 */
 function act(a, replay = false) {
   if (a === "n") {
+    journal.push({ i: st.log.length, n: true });
     g.nextRound();
     st.log.push("n");
     resetRoundView();
@@ -96,6 +106,8 @@ function act(a, replay = false) {
     const mv = decode(a);
     const seat = g.current;
     const wasPlay = g.phase === Phase.Play;
+    journal.push({ i: st.log.length, seat, round: g.roundNo, trick: g.trickId, ret: !wasPlay, mv });
+    const lvBefore = g.level, bankerBefore = g.banker;
     if (wasPlay && g.trickId !== shownTrick) {
       shown = [null, null, null, null];
       shownTrick = g.trickId;
@@ -108,6 +120,10 @@ function act(a, replay = false) {
       freshSeat = seat;
       if (!mv.isPass()) lastNonPass = seat;
     }
+    if (g.phase === Phase.RoundOver || g.phase === Phase.MatchOver) {
+      rounds.push({ roundNo: g.roundNo, level: lvBefore, banker: bankerBefore, ...g.lastResult });
+    }
+    if (!replay) sfx(mv.isPass() ? "pass" : mv.isBomb() ? "bomb" : g.phase >= Phase.RoundOver ? "end" : "play");
   }
   hint = null;
   if (!replay) { save(); }
@@ -143,11 +159,16 @@ function cardText(t) {
   if (t === SJ) return '<span class="tcard">小王</span>';
   return `<span class="tcard ${SUIT_CLS[suitOf(t)]}">${SUIT_SYM[suitOf(t)]}${RANK_NAMES[rankOf(t)]}</span>`;
 }
-function sortKey(t, level) {
+function sortKey(t, level, cnt) {
   const r = rankOf(t);
   let k = strength(r, level) * 8;
   if (t === wildType(level)) k += 7; // 逢人配排在级牌最前
   else k += 4 - suitOf(t);
+  // 「按张数」理牌:王和逢人配在最前,然后炸弹(张数多的在前)、三张、对子、单张,同一档里大的在前
+  if (cnt && t < SJ && t !== wildType(level)) {
+    const c = cnt[r];
+    k += (c >= 4 ? 10 + c : c) * 1000;
+  } else if (cnt) k += 100000;
   return k;
 }
 
@@ -165,6 +186,7 @@ function render() {
     (g.banker >= 0 ? `;本局打${g.banker === 0 ? "我方" : "对方"}的级` : "") +
     (g.rules.aFailLimit ? `;打 A 未过:我方 ${g.aFail[0]} 次、对方 ${g.aFail[1]} 次` : "");
   $("#autoBtn").setAttribute("aria-pressed", String(settings.auto));
+  $("#memBtn").setAttribute("aria-pressed", String(settings.mem));
 
   const playing = g.phase === Phase.Play || g.phase === Phase.Return;
   const counts = g.hands.map((h) => h.reduce((a, b) => a + b, 0));
@@ -200,6 +222,8 @@ function render() {
     }
   }
   freshSeat = -1;
+  renderMem();
+  if ($("#logDlg").open) renderLog();
   renderNotice();
   renderHand();
   renderActions();
@@ -231,7 +255,12 @@ function renderHand() {
   const h = g.hands[0];
   const ids = [];
   for (let t = 0; t < 54; t++) for (let k = 0; k < h[t]; k++) ids.push({ id: `${t}.${k}`, t });
-  ids.sort((a, b) => sortKey(b.t, lv) - sortKey(a.t, lv) || a.t - b.t || a.id.localeCompare(b.id));
+  let cnt = null;
+  if (settings.sort === "group") {
+    cnt = new Array(15).fill(0);
+    for (const c of ids) if (c.t < SJ && c.t !== wildType(lv)) cnt[rankOf(c.t)]++;
+  }
+  ids.sort((a, b) => sortKey(b.t, lv, cnt) - sortKey(a.t, lv, cnt) || a.t - b.t || a.id.localeCompare(b.id));
   handCards = ids;
   for (const id of [...sel]) if (!ids.some((c) => c.id === id)) sel.delete(id);
   // 收到的贡牌描一圈,出第一手前
@@ -281,8 +310,23 @@ function humanTurn() {
   return !settings.auto && (g.phase === Phase.Play || g.phase === Phase.Return) && g.current === 0;
 }
 
+function undoTarget() {
+  // 本局里你最后一个动作(出牌 / 不出 / 还贡)在 log 里的位置;跨局不悔
+  for (let k = journal.length - 1; k >= 0; k--) {
+    const j = journal[k];
+    if (j.n) return -1;
+    if (j.seat === 0) return j.i;
+  }
+  return -1;
+}
+let wasMine = false;
 function renderActions() {
   const mine = humanTurn();
+  if (mine && !wasMine) sfx("turn");
+  wasMine = mine;
+  $("#undoBtn").disabled = !mine || undoTarget() < 0;
+  $("#sortBtn").textContent = settings.sort === "group" ? "理牌·张数" : "理牌·大小";
+  $("#prompt").classList.toggle("mine", mine);
   $("#game").classList.toggle("wait", !mine);
   const pass = $("#passBtn"), play = $("#playBtn"), hintB = $("#hintBtn"), pr = $("#prompt");
   pass.classList.remove("urge");
@@ -309,7 +353,7 @@ function renderActions() {
     hintB.disabled = false;
   } else {
     const fi = g.finished.indexOf(0);
-    pr.textContent = settings.auto && g.current === 0 ? "托管中…" : fi >= 0 ? `你是${PLACE[fi]},看其他人打` : `${SEAT_NAME[g.current]}思考中…`;
+    pr.textContent = settings.auto && g.current === 0 ? "托管中…" : fi >= 0 ? `你是${PLACE[fi]},看其他人打` : "";
   }
 }
 
@@ -341,6 +385,7 @@ function showResult() {
     $("#nextBtn").textContent = "下一局";
   }
   if (r.aReset) note += ";打 A 三次未过,退回 2";
+  if (st.undos) note += `;这一场悔牌 ${st.undos} 次`;
   $("#resLine").textContent = line;
   $("#resNote").textContent = note;
   const d = $("#resultDlg");
@@ -491,6 +536,9 @@ $("#autoBtn").onclick = () => {
 $("#setBtn").onclick = () => {
   $("#optAFail").checked = (st.rules.aFailLimit || 0) > 0;
   $("#optSpeed").value = String(settings.speed);
+  $("#optSound").checked = settings.sound;
+  $("#importBox").hidden = true;
+  $("#seedInfo").textContent = `种子 ${st.seed} · 第 ${g.roundNo} 局 · ${st.log.length} 步`;
   syncNewBtn();
   const avg = aiMs.length ? aiMs.reduce((a, b) => a + b, 0) / aiMs.length : 0;
   if (aiMs.length) $("#setInfo").textContent = `AI 平均每步 ${avg.toFixed(0)} ms(${aiMs.length} 步,最慢 ${Math.max(...aiMs).toFixed(0)} ms)`;
@@ -517,6 +565,217 @@ $("#newMatchBtn").onclick = () => {
 };
 $("#setDlg").addEventListener("close", () => { $("#optAFail").checked = (st.rules.aFailLimit || 0) > 0; });
 $("#setClose").onclick = () => $("#setDlg").close();
+
+// ---------------- 悔牌 / 理牌 ----------------
+$("#undoBtn").onclick = () => {
+  if (!humanTurn()) return;
+  const i = undoTarget();
+  if (i < 0) return;
+  const undos = (st.undos || 0) + 1;
+  rebuild(st.seed, st.rules, st.log.slice(0, i));
+  st.undos = undos;
+  resultShownFor = -1;
+  save();
+  toast("退回到你上一手之前");
+  render();
+  schedule();
+};
+$("#sortBtn").onclick = () => {
+  settings.sort = settings.sort === "group" ? "rank" : "group";
+  save();
+  renderHand();
+  renderActions();
+};
+
+// ---------------- 记牌器 ----------------
+// 还没露面的牌(两副):不在你手里、谁都还没出过。按大小排,级牌在 A 前面;逢人配另算一格
+function renderMem() {
+  const row = $("#memRow");
+  row.hidden = !settings.mem;
+  if (!settings.mem) return;
+  const lv = g.level, wt = wildType(lv);
+  const left = new Array(54).fill(0);
+  for (let t = 0; t < 54; t++) {
+    let seen = g.hands[0][t];
+    for (let p = 0; p < 4; p++) seen += g.played[p][t];
+    left[t] = 2 - seen;
+  }
+  const ranks = [];
+  for (let r = 0; r < 13; r++) ranks.push(r);
+  ranks.sort((a, b) => strength(b, lv) - strength(a, lv));
+  const cell = (lab, n, cls = "") => `<span class="mc ${cls}${n ? "" : " zero"}"><b>${lab}</b><i>${n}</i></span>`;
+  let h = cell("大王", left[BJ], "jk") + cell("小王", left[SJ], "jk");
+  for (const r of ranks) {
+    let n = 0;
+    for (let s = 0; s < 4; s++) if (r * 4 + s !== wt) n += left[r * 4 + s];
+    h += cell(RANK_NAMES[r], n, r === lv ? "lv" : "");
+    if (r === lv) h += cell("配", left[wt], "wild");
+  }
+  row.innerHTML = h;
+}
+$("#memBtn").onclick = () => {
+  settings.mem = !settings.mem;
+  save();
+  render();
+  layout();
+};
+
+// ---------------- 记录 ----------------
+let logTab = "round";
+function miniCards(mv, lv) {
+  const box = document.createElement("span");
+  box.className = "mini";
+  for (const t of mv.cards) box.appendChild(cardEl(t, lv));
+  return box;
+}
+function renderLog() {
+  const body = $("#logBody");
+  body.innerHTML = "";
+  $("#tabRound").classList.toggle("on", logTab === "round");
+  $("#tabMatch").classList.toggle("on", logTab === "match");
+  if (logTab === "match") {
+    if (!rounds.length) { body.innerHTML = '<p class="res-note">这一场还没打完一局。</p>'; return; }
+    const tb = document.createElement("table");
+    tb.className = "mtab";
+    tb.innerHTML = "<thead><tr><th>局</th><th>打</th><th>头游</th><th>结果</th><th>我方</th><th>对方</th></tr></thead>";
+    const tbd = document.createElement("tbody");
+    let mi = 1;
+    for (const r of rounds) {
+      const tr = document.createElement("tr");
+      const who = r.banker < 0 ? "" : r.banker === 0 ? "我方" : "对方";
+      const res = r.matchOver ? (r.winTeam === 0 ? "我方过 A" : "对方过 A") : `${r.winTeam === 0 ? "我方" : "对方"}升 ${r.gain}`;
+      tr.className = r.winTeam === 0 ? "us" : "";
+      tr.innerHTML = `<td>${r.roundNo}</td><td>${who}${RANK_NAMES[r.level]}</td><td>${SEAT_NAME[r.order[0]]}</td><td>${res}${r.aReset ? "·退回 2" : ""}</td><td>${RANK_NAMES[r.levelsAfter[0]]}</td><td>${RANK_NAMES[r.levelsAfter[1]]}</td>`;
+      tbd.appendChild(tr);
+      if (r.matchOver) {
+        const sep = document.createElement("tr");
+        sep.className = "msep";
+        sep.innerHTML = `<td colspan="6">第 ${mi++} 场结束</td>`;
+        tbd.appendChild(sep);
+      }
+    }
+    tb.appendChild(tbd);
+    body.appendChild(tb);
+    return;
+  }
+  // 本局:进贡还贡 + 每一轮谁出了什么
+  const lv = g.level;
+  let start = 0;
+  for (let k = journal.length - 1; k >= 0; k--) if (journal[k].n) { start = k + 1; break; }
+  const items = journal.slice(start);
+  const head = document.createElement("p");
+  head.className = "res-note";
+  head.textContent = `第 ${g.roundNo} 局,打 ${RANK_NAMES[lv]}` + (g.antiTribute ? ";抗贡" : "");
+  body.appendChild(head);
+  for (const x of g.tribute.filter((x) => !x.isReturn)) {
+    const d = document.createElement("div");
+    d.className = "lrow trib";
+    d.innerHTML = `<span class="who">${SEAT_NAME[x.from]}</span><span>进贡 ${cardText(x.card)} 给${SEAT_NAME[x.to]}</span>`;
+    body.appendChild(d);
+  }
+  let trick = null, box = null, no = 0;
+  for (const j of items) {
+    if (j.ret) {
+      const d = document.createElement("div");
+      d.className = "lrow trib";
+      d.innerHTML = `<span class="who">${SEAT_NAME[j.seat]}</span><span>还贡 ${cardText(j.mv.cards[0])}</span>`;
+      body.appendChild(d);
+      continue;
+    }
+    if (j.trick !== trick) {
+      trick = j.trick;
+      box = document.createElement("div");
+      box.className = "ltrick";
+      box.innerHTML = `<div class="ln">第 ${++no} 轮</div>`;
+      body.appendChild(box);
+    }
+    const d = document.createElement("div");
+    d.className = "lrow" + (j.seat === 0 ? " me" : team(j.seat) === 0 ? " us" : "");
+    d.innerHTML = `<span class="who">${SEAT_NAME[j.seat]}</span>`;
+    if (j.mv.isPass()) d.insertAdjacentHTML("beforeend", '<span class="pass">不出</span>');
+    else {
+      d.appendChild(miniCards(j.mv, lv));
+      d.insertAdjacentHTML("beforeend", `<span class="desc">${j.mv.describe(lv)}</span>`);
+    }
+    box.appendChild(d);
+  }
+  if (!items.length) body.insertAdjacentHTML("beforeend", '<p class="res-note">还没人出牌。</p>');
+  body.scrollTop = body.scrollHeight;
+}
+$("#logBtn").onclick = () => { renderLog(); $("#logDlg").showModal(); $("#logBody").scrollTop = 1e9; };
+$("#logClose").onclick = () => $("#logDlg").close();
+$("#tabRound").onclick = () => { logTab = "round"; renderLog(); };
+$("#tabMatch").onclick = () => { logTab = "match"; renderLog(); };
+
+// ---------------- 音效(WebAudio 合成,不加载文件) ----------------
+let actx = null;
+addEventListener("pointerdown", () => {
+  if (!actx && settings.sound) { try { actx = new AudioContext(); } catch {} }
+  if (actx && actx.state === "suspended") actx.resume().catch(() => {});
+}, { capture: true });
+function tone(f, t0, dur, type = "triangle", vol = 0.12, f2 = 0) {
+  const o = actx.createOscillator(), gn = actx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f, actx.currentTime + t0);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, actx.currentTime + t0 + dur);
+  gn.gain.setValueAtTime(vol, actx.currentTime + t0);
+  gn.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + t0 + dur);
+  o.connect(gn).connect(actx.destination);
+  o.start(actx.currentTime + t0);
+  o.stop(actx.currentTime + t0 + dur + 0.02);
+}
+function sfx(kind) {
+  if (!settings.sound || !actx || actx.state !== "running") return;
+  try {
+    if (kind === "play") tone(520, 0, 0.07, "triangle", 0.08);
+    else if (kind === "pass") tone(300, 0, 0.06, "sine", 0.05);
+    else if (kind === "bomb") { tone(140, 0, 0.35, "sawtooth", 0.14, 50); tone(90, 0.02, 0.4, "square", 0.06, 40); }
+    else if (kind === "turn") { tone(660, 0, 0.09, "sine", 0.09); tone(880, 0.1, 0.12, "sine", 0.09); }
+    else if (kind === "end") { tone(523, 0, 0.12, "triangle", 0.1); tone(659, 0.12, 0.12, "triangle", 0.1); tone(784, 0.24, 0.2, "triangle", 0.1); }
+  } catch {}
+}
+
+// ---------------- 牌局代码(复制 / 导入) ----------------
+const encodeCode = () => "GD1." + btoa(unescape(encodeURIComponent(JSON.stringify({ seed: st.seed, rules: st.rules, log: st.log, undos: st.undos || 0 }))));
+function decodeCode(text) {
+  const m = /GD1\.([A-Za-z0-9+/=]+)/.exec(text.replace(/\s+/g, ""));
+  if (!m) throw new Error("不是牌局代码");
+  const o = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+  if (!Number.isInteger(o.seed) || !Array.isArray(o.log)) throw new Error("代码不完整");
+  return o;
+}
+$("#copyCode").onclick = async () => {
+  const code = encodeCode();
+  try { await navigator.clipboard.writeText(code); toast("已复制牌局代码"); }
+  catch {
+    $("#importBox").hidden = false;
+    $("#importText").value = code;
+    $("#importText").select();
+    toast("复制不了,代码在下面框里,手动复制", 3000);
+  }
+};
+$("#showImport").onclick = () => { $("#importBox").hidden = !$("#importBox").hidden; $("#importText").value = ""; };
+$("#importGo").onclick = () => {
+  try {
+    const o = decodeCode($("#importText").value);
+    const keep = { seed: st.seed, rules: st.rules, log: st.log.slice(), undos: st.undos };
+    try { rebuild(o.seed, o.rules || { aFailLimit: 0 }, o.log); }
+    catch (e) { rebuild(keep.seed, keep.rules, keep.log); st.undos = keep.undos; throw new Error("这段牌局重放不了:" + e.message); }
+    st.undos = o.undos || 0;
+    resultShownFor = -1;
+    save();
+    $("#setDlg").close();
+    toast("已导入");
+    render();
+    schedule();
+  } catch (e) { toast(e.message, 3000); }
+};
+$("#optSound").onchange = (e) => {
+  settings.sound = e.target.checked;
+  save();
+  if (settings.sound && !actx) { try { actx = new AudioContext(); } catch {} }
+  sfx("turn");
+};
 
 // ---------------- 尺寸 ----------------
 function layout() {
