@@ -83,6 +83,10 @@
   <label class="row"><span><b>AI 出牌速度</b></span>
     <select id="optSpeed"><option value="250">快</option><option value="700" selected>中</option><option value="1400">慢</option></select></label>
   <label class="row"><input type="checkbox" id="optCoach"> <span><b>教练六六</b><small>你出完一手,AI 认为明显有更好的打法时提醒你(按 AI 估计的升级数,只作参考)。提示按钮会显示每个选择的估计。</small></span></label>
+  <label class="row"><span><b>昵称</b><small>显示在你的座位上,最多 8 个字;只存在这台设备上。</small></span>
+    <input type="text" id="optNick" maxlength="8" placeholder="我" autocomplete="off"></label>
+  <label class="row"><input type="checkbox" id="optBgm"> <span><b>背景音乐</b><small>浏览器现场合成的小曲,音量很低;切到后台自动停。</small></span>
+    <select id="optTrack"><option value="0">茶馆</option><option value="1">夜市</option><option value="2">慢板</option></select></label>
   <label class="row"><input type="checkbox" id="optSound"> <span><b>音效</b><small>出牌、炸弹、轮到你时提示音。</small></span></label>
   <div class="row col"><span><b>牌局代码</b><small>出问题时复制下来发给我们,可以原样重放;也能贴进来接着打别人的局。</small></span>
     <div class="code-acts"><button class="btn" id="copyCode">复制当前牌局</button><button class="btn" id="showImport">导入…</button></div>
@@ -91,7 +95,7 @@
   <p class="res-note" id="flagInfo"></p>
   <p class="res-note" id="setInfo"></p>
   <p class="res-note" id="seedInfo"></p>
-  <p class="res-note">测试版 v0.3.0 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
+  <p class="res-note">测试版 v0.4.0 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
   <div class="sheet-acts"><button class="btn" id="newMatchBtn">重新开一场</button><button class="btn primary" id="setClose">好</button></div>
 </dialog>
 

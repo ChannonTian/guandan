@@ -34,7 +34,11 @@ const myTurn = () => page.waitForFunction(() => {
   const d = document.querySelector("#resultDlg");
   if (d.open) { document.querySelector("#nextBtn").click(); return false; }
   const g = window.__gd.g; return g.current === 0 && (g.phase === 0 || g.phase === 1) && !document.querySelector("#game").classList.contains("wait");
-}, null, { timeout: 60000, polling: 100 });
+}, null, { timeout: 60000, polling: 100 }).catch(async (e) => {
+  console.log("卡住:", await page.evaluate(() => JSON.stringify({ cur: window.__gd.g.current, ph: window.__gd.g.phase, wait: document.querySelector("#game").className, coach: !document.querySelector("#coach").hidden,
+    dlg: [...document.querySelectorAll("dialog")].filter((d) => d.open).map((d) => d.id), prompt: document.querySelector("#prompt").textContent })));
+  throw e;
+});
 
 // 1) 提示带估值
 let hintText = "";
@@ -76,7 +80,7 @@ check(lp && lpAfter.hid && lpAfter.sel === selBefore, "长按放大");
 
 // 4) 教练:故意出最差的一手(提示按到最后一个),应该评上;评语出现时试「我觉得没错」和「悔这手」
 let coached = 0, disagreed = false, undone = false;
-for (let k = 0; k < 40 && !(disagreed && undone); k++) {
+for (let k = 0; k < 100 && !(disagreed && undone); k++) {
   await myTurn();
   const n = await page.evaluate(async () => { document.querySelector("#hintBtn").click(); await new Promise((r) => setTimeout(r, 300)); return window.__gd.g.legalMoves().length; });
   for (let t = 1; t < n; t++) await page.click("#hintBtn"); // 转到最后一选
@@ -96,18 +100,23 @@ for (let k = 0; k < 40 && !(disagreed && undone); k++) {
   } else await page.click("#cbOk");
 }
 check(coached > 0, `教练评语出现 ${coached} 次`);
+const whys = await page.evaluate(() => Object.values(window.__gd.st.evals).filter((e) => e.d >= 0.45).map((e) => (e.why || []).length));
+check(whys.length > 0 && whys.every((n) => n > 0), `教练讲理由(${whys.filter((n) => n > 0).length}/${whys.length} 手有理由)`);
 check(disagreed, "「我觉得没错」记成标记");
 check(undone, "「悔这手」退回,评语一起撤掉");
 
 // 5) 记录里点一行 → 标记对话框 → 保存
 let row = null;
-for (let k = 0; k < 6 && !row; k++) {
+for (let k = 0; k < 20 && !row; k++) {
   await myTurn();
   await page.evaluate(() => document.querySelector("#logBtn").click());
   row = await page.$("#logBody .lrow[data-i]:not(.me)");
   if (row) break;
+  if (k === 19) console.log("记录:", await page.evaluate(() => [window.__gd.st.log.length, JSON.stringify(window.__gd.st.log.slice(-6)), window.__gd.g.roundNo, window.__gd.g.history?.length,document.querySelector(".tab.on")?.id, document.querySelector("#logBody").innerHTML.slice(0, 600)]));
   await page.evaluate(() => document.querySelector("#logDlg").close());
-  await page.click("#hintBtn"); await page.waitForTimeout(300);
+  await page.evaluate(() => { document.querySelector("#toast").textContent = ""; });
+  await page.click("#hintBtn");
+  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("预计"));
   if (await page.evaluate(() => !document.querySelector("#playBtn").disabled)) await page.click("#playBtn"); else await page.click("#passBtn");
 }
 await row.click();
@@ -126,6 +135,19 @@ const codeOk = await page.evaluate(() => {
   const code = (() => { document.querySelector("#copyCode").click(); return null; })();
   return true;
 });
+// 7) 昵称、背景音乐
+await page.evaluate(() => { document.querySelector("#logDlg").open && document.querySelector("#logDlg").close(); document.querySelector("#setDlg").open || document.querySelector("#setBtn").click(); });
+await page.fill("#optNick", "阿猫");
+const nick = await page.textContent(".seat.s0 .label .name");
+const nickVis = await page.isVisible(".seat.s0 .label .name");
+await page.check("#optBgm");
+await page.waitForTimeout(1500);
+const bgmOn = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("guandan.web.v1") || "{}"); return s.settings && s.settings.bgm; });
+await page.selectOption("#optTrack", "2");
+await page.waitForTimeout(500);
+await page.uncheck("#optBgm");
+check(nick === "阿猫" && nickVis, "昵称显示在座位上");
+check(bgmOn === true, "背景音乐开关(无报错)");
 check(codeOk && errors.length === 0, "无报错" + (errors.length ? ":" + errors.slice(0, 2).join(" | ") : ""));
 await browser.close();
 server.close();

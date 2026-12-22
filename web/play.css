@@ -305,3 +305,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .loupe .card{--w:120px}
 .loupe .card .pip{display:block}
 #game.m-l .coach{bottom:auto;top:6px}
+.cb-why,.rv-why{font:600 13px/1.5 var(--font-sans);color:var(--ink)}
+.rv-why{margin-top:4px;padding:6px 8px;border-radius:8px;background:var(--cream)}
+.s0 .label.named{padding:2px 12px 2px 2px}.s0 .label.named .name{display:inline;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#optNick{width:8.5em;min-height:36px;padding:0 10px;border:2px solid var(--ink);border-radius:10px;font:600 15px var(--font-sans);background:var(--card-face)}
+#game.m-l .s0 .label.named .name{max-width:3.2em}

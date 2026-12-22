@@ -16,15 +16,20 @@ const ready = (async () => {
   postMessage({ op: "ready", ms: Math.round(performance.now() - t0) });
 })().catch((e) => postMessage({ op: "error", error: String(e) }));
 
+let done = []; // 已经重放过的动作(字符串),用来发现悔牌后同样长度、内容不同的 log
 function sync(seed, rules, log) {
   const k = seed + "|" + JSON.stringify(rules);
-  if (k !== key || log.length < applied) {
+  let same = k === key && log.length >= applied;
+  for (let i = 0; same && i < applied; i++) if (done[i] !== JSON.stringify(log[i])) same = false;
+  if (!same) {
     game = new Game(seed, rules);
     key = k;
     applied = 0;
+    done = [];
   }
   for (; applied < log.length; applied++) {
     const a = log[applied];
+    done.push(JSON.stringify(a));
     if (a === "n") game.nextRound();
     else game.apply(new Move(a[0], a[1], a[2]));
   }

@@ -3,6 +3,8 @@
 import { Game, Phase, team } from "../src/game.js";
 import { Move, Kind, classify } from "../src/moves.js";
 import { rankOf, suitOf, strength, RANK_NAMES, BJ, SJ, wildType } from "../src/cards.js";
+import { explain, describeMove } from "./coach.js";
+import { Bgm, TRACKS } from "./bgm.js";
 
 const $ = (s) => document.querySelector(s);
 const SEAT_NAME = ["你", "下家", "对家", "上家"];
@@ -14,7 +16,7 @@ const STORE = "guandan.web.v1";
 // ---------------- 状态 ----------------
 let st = null; // {seed, rules, log}
 let g = null;
-const settings = { speed: 700, auto: false, mem: false, sound: true, sort: "rank", coach: true };
+const settings = { speed: 700, auto: false, mem: false, sound: true, sort: "rank", coach: true, bgm: false, track: 0, nick: "" };
 let shown = [null, null, null, null]; // 每个座位本轮桌上显示的出牌
 let shownIdx = [-1, -1, -1, -1]; // 这几手在 log 里的位置(点桌上的牌标记用)
 let shownTrick = -1;
@@ -223,7 +225,7 @@ function render() {
         if (mv.cards.some((t) => t === wildType(lv)) || mv.isBomb()) {
           const k = document.createElement("span");
           k.className = "kind";
-          k.textContent = mv.describe(lv);
+          k.textContent = describeMove(mv, lv);
           pl.appendChild(k);
         }
       }
@@ -379,7 +381,7 @@ function showResult() {
   const r = g.lastResult;
   if (!r) return;
   const ol = $("#resOrder");
-  ol.innerHTML = r.order.map((s, i) => `<li class="${team(s) === 0 ? "us" : ""}"><span class="tag place">${PLACE[i]}</span>${SEAT_NAME[s]}${team(s) === 0 ? "(我方)" : "(对方)"}</li>`).join("");
+  ol.innerHTML = r.order.map((s, i) => `<li class="${team(s) === 0 ? "us" : ""}"><span class="tag place">${PLACE[i]}</span>${s === 0 ? myName() : SEAT_NAME[s]}${team(s) === 0 ? "(我方)" : "(对方)"}</li>`).join("");
   const mine = r.winTeam === 0;
   const how = r.gain === 3 ? "双上" : r.gain === 2 ? "头游 + 三游" : "头游 + 末游";
   let line, note = `级数:我方 ${RANK_NAMES[r.levelsBefore[0]]} → ${RANK_NAMES[r.levelsAfter[0]]},对方 ${RANK_NAMES[r.levelsBefore[1]]} → ${RANK_NAMES[r.levelsAfter[1]]}`;
@@ -444,13 +446,16 @@ function playHuman(mv) {
   const stamp = st.log.length;
   const logBefore = st.log.slice();
   const pre = prefetchEval();
+  // 出牌前的局面,教练讲理由用
+  const snap = g.phase === Phase.Play ? { hand: g.hands[0].slice(), level: g.level, lastMove: g.lastMove, lastPlayer: g.lastPlayer,
+    leading: g.isLeading(), counts: g.hands.map((h) => h.reduce((a, b) => a + b, 0)), me: 0 } : null;
   hideCoach();
   $("#toast").classList.remove("show");
   act([mv.kind, mv.key, mv.cards]);
   sel.clear();
   render();
   schedule();
-  judge(stamp, mv, pre, logBefore).catch((e) => console.warn("教练没评上", e));
+  judge(stamp, mv, pre, logBefore, snap).catch((e) => console.warn("教练没评上", e));
 }
 $("#playBtn").onclick = () => {
   if (!humanTurn()) return;
@@ -476,7 +481,7 @@ $("#playBtn").onclick = () => {
   for (const m of ms) {
     const b = document.createElement("button");
     b.className = "btn";
-    b.textContent = m.describe(g.level);
+    b.textContent = describeMove(m, g.level);
     b.onclick = () => { $("#interp").hidden = true; playHuman(m); };
     box.appendChild(b);
   }
@@ -508,7 +513,7 @@ $("#hintBtn").onclick = async () => {
       const c = handCards.find((c) => c.t === t && !used.has(c.id));
       if (c) { used.add(c.id); sel.add(c.id); }
     }
-    toast((m.kind === Kind.Tribute ? "还这张" : m.describe(g.level)) + qtxt, 1800);
+    toast((m.kind === Kind.Tribute ? "还这张" : describeMove(m, g.level)) + qtxt, 1800);
   }
   render();
 };
@@ -601,6 +606,9 @@ $("#setBtn").onclick = () => {
   $("#optSpeed").value = String(settings.speed);
   $("#optSound").checked = settings.sound;
   $("#optCoach").checked = settings.coach;
+  $("#optBgm").checked = settings.bgm;
+  $("#optTrack").value = String(settings.track);
+  $("#optNick").value = settings.nick || "";
   const nf = Object.keys(st.flags || {}).length;
   $("#flagInfo").textContent = nf ? `这一场标记了 ${nf} 手,复制牌局代码时会一起带上。` : "";
   $("#importBox").hidden = true;
@@ -766,7 +774,7 @@ function renderLog() {
     if (j.mv.isPass()) d.insertAdjacentHTML("beforeend", '<span class="pass">不出</span>');
     else {
       d.appendChild(miniCards(j.mv, lv));
-      d.insertAdjacentHTML("beforeend", `<span class="desc">${j.mv.describe(lv)}</span>`);
+      d.insertAdjacentHTML("beforeend", `<span class="desc">${describeMove(j.mv, lv)}</span>`);
     }
     const ev = st.evals[j.i];
     if (ev && ev.d >= 0.45) d.insertAdjacentHTML("beforeend", `<span class="evtag ${ev.d >= 1 ? "bad" : ""}">${ev.d >= 1 ? "失误?" : "可更好"}</span>`);
@@ -788,9 +796,16 @@ $("#logBody").addEventListener("click", (e) => {
 
 // ---------------- 音效(WebAudio 合成,不加载文件) ----------------
 let actx = null;
+function ctx() {
+  if (!actx) { try { actx = new AudioContext(); } catch { return null; } }
+  if (actx.state === "suspended") actx.resume().catch(() => {});
+  return actx;
+}
+const bgm = new Bgm(() => ctx());
+// 浏览器要求先有一次点击才能出声:第一次点屏幕时把音频打开,背景音乐开着的话这时开始放
 addEventListener("pointerdown", () => {
-  if (!actx && settings.sound) { try { actx = new AudioContext(); } catch {} }
-  if (actx && actx.state === "suspended") actx.resume().catch(() => {});
+  if (settings.sound || settings.bgm) ctx();
+  if (settings.bgm && !bgm.timer) bgm.start(settings.track);
 }, { capture: true });
 function tone(f, t0, dur, type = "triangle", vol = 0.12, f2 = 0) {
   const o = actx.createOscillator(), gn = actx.createGain();
@@ -815,7 +830,7 @@ function sfx(kind) {
 }
 
 // ---------------- 牌局代码(复制 / 导入) ----------------
-const encodeCode = () => "GD1." + btoa(unescape(encodeURIComponent(JSON.stringify({ seed: st.seed, rules: st.rules, log: st.log, undos: st.undos || 0, flags: st.flags || {}, v: "0.3.0" }))));
+const encodeCode = () => "GD1." + btoa(unescape(encodeURIComponent(JSON.stringify({ seed: st.seed, rules: st.rules, log: st.log, undos: st.undos || 0, flags: st.flags || {}, v: "0.4.0" }))));
 function decodeCode(text) {
   const m = /GD1\.([A-Za-z0-9+/=]+)/.exec(text.replace(/\s+/g, ""));
   if (!m) throw new Error("不是牌局代码");
@@ -851,7 +866,7 @@ $("#importGo").onclick = () => {
 $("#optSound").onchange = (e) => {
   settings.sound = e.target.checked;
   save();
-  if (settings.sound && !actx) { try { actx = new AudioContext(); } catch {} }
+  if (settings.sound) ctx();
   sfx("turn");
 };
 
@@ -867,7 +882,7 @@ function prefetchEval() {
   evalP = { stamp, seed, p };
   return p;
 }
-async function judge(stamp, mv, pre, logBefore) {
+async function judge(stamp, mv, pre, logBefore, snap) {
   const seed = st.seed;
   const { moves, q } = await pre;
   let i = moves.findIndex((m) => m.equals(mv));
@@ -877,13 +892,14 @@ async function judge(stamp, mv, pre, logBefore) {
   if (st.seed !== seed || st.log.length <= stamp) return; // 已经悔掉了
   const d = Math.max(0, (q[0] - qm) * 3);
   st.evals[stamp] = { d: +d.toFixed(2), best: enc(moves[0]), q: +(qm * 3).toFixed(2), bq: +(q[0] * 3).toFixed(2), n: moves.length };
+  if (d >= 0.45 && snap) { try { st.evals[stamp].why = explain(snap, mv, moves[0]); } catch (e) { console.warn(e); } }
   save();
   if (settings.coach && d >= 0.45 && !moves[0].equals(mv)) showCoach(stamp);
 }
 function moveLabel(m, lv) {
   if (m.isPass()) return "不出";
   if (m.kind === Kind.Tribute) return "还 " + cardText(m.cards[0]).replace(/<[^>]+>/g, "");
-  return m.describe(lv);
+  return describeMove(m, lv);
 }
 let coachFor = -1;
 function showCoach(stamp) {
@@ -902,7 +918,13 @@ function showCoach(stamp) {
   if (!best.isPass()) row.appendChild(miniCards(best, g.level));
   row.insertAdjacentHTML("beforeend", `<span>${moveLabel(best, g.level)}</span>`);
   body.appendChild(row);
-  body.insertAdjacentHTML("beforeend", `<small>按 AI 估计,这一局能多升约 ${ev.d.toFixed(1)} 级(只是估计,不一定对)</small>`);
+  if (ev.why && ev.why.length) {
+    const w = document.createElement("div");
+    w.className = "cb-why";
+    w.textContent = "可能是因为:" + ev.why.join(" ");
+    body.appendChild(w);
+  }
+  body.insertAdjacentHTML("beforeend", `<small>按 AI 估计,这一局能多升约 ${ev.d.toFixed(1)} 级。理由是按牌面归纳的,只作参考。</small>`);
   $("#cbUndo").hidden = undoTarget() !== stamp;
   box.hidden = false;
 }
@@ -957,10 +979,38 @@ function renderReview(body) {
     if (!best.isPass()) b.appendChild(miniCards(best, lv));
     b.insertAdjacentHTML("beforeend", `<span class="desc">${moveLabel(best, lv)}</span>`);
     d.append(a, b);
+    if (ev.why && ev.why.length) {
+      const w = document.createElement("div");
+      w.className = "rv-why";
+      w.textContent = "可能是因为:" + ev.why.join(" ");
+      d.appendChild(w);
+    }
     body.appendChild(d);
   }
 }
 $("#resReview").onclick = () => { logTab = "review"; renderLog(); $("#logDlg").showModal(); };
+$("#optBgm").onchange = (e) => {
+  settings.bgm = e.target.checked;
+  save();
+  if (settings.bgm) bgm.start(settings.track); else bgm.stop();
+};
+$("#optTrack").onchange = (e) => {
+  settings.track = +e.target.value;
+  save();
+  if (settings.bgm) { bgm.stop(); bgm.start(settings.track); }
+};
+$("#optNick").oninput = (e) => {
+  settings.nick = e.target.value.replace(/[<>&"']/g, "").slice(0, 8);
+  save();
+  renderNick();
+};
+function renderNick() {
+  const n = (settings.nick || "").trim();
+  const lab = document.querySelector(".seat.s0 .label");
+  lab.querySelector(".name").textContent = n || "我";
+  lab.classList.toggle("named", !!n);
+}
+const myName = () => (settings.nick || "").trim() || "你";
 $("#optCoach").onchange = (e) => { settings.coach = e.target.checked; save(); if (!settings.coach) hideCoach(); };
 
 // ---------------- 标记有问题的一手 ----------------
@@ -1024,6 +1074,7 @@ addEventListener("resize", layout);
 
 // ---------------- 开始 ----------------
 load();
+renderNick();
 layout();
 render();
 schedule();
