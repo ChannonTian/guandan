@@ -14,8 +14,9 @@ const STORE = "guandan.web.v1";
 // ---------------- 状态 ----------------
 let st = null; // {seed, rules, log}
 let g = null;
-const settings = { speed: 700, auto: false, mem: false, sound: true, sort: "rank" };
+const settings = { speed: 700, auto: false, mem: false, sound: true, sort: "rank", coach: true };
 let shown = [null, null, null, null]; // 每个座位本轮桌上显示的出牌
+let shownIdx = [-1, -1, -1, -1]; // 这几手在 log 里的位置(点桌上的牌标记用)
 let shownTrick = -1;
 let lastNonPass = -1;
 let sel = new Set(); // 选中的手牌 id
@@ -43,13 +44,14 @@ worker.onmessage = (e) => {
   pending.delete(d.id);
   if (d.error) p.reject(new Error(d.error)); else p.resolve(d);
 };
-function ask(op) {
+function ask(op, extra = {}) {
   const id = ++reqId;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    worker.postMessage({ id, op, seed: st.seed, rules: st.rules, log: st.log });
+    worker.postMessage({ id, op, seed: st.seed, rules: st.rules, log: extra.log || st.log, moves: extra.moves });
   });
 }
+const enc = (m) => [m.kind, m.key, m.cards];
 const decode = (a) => new Move(a[0], a[1], a[2]);
 
 // ---------------- 牌局 ----------------
@@ -62,8 +64,11 @@ function newMatch(rules) {
   save();
 }
 /** 从种子 + 规则 + 动作串重建整场(读档、悔牌、导入都走这里)。 */
-function rebuild(seed, rules, log) {
-  st = { seed, rules, log: [], undos: st && st.seed === seed ? st.undos || 0 : 0 };
+function rebuild(seed, rules, log, extra) {
+  // 同一场里重建(悔牌):教练评语和标记只留还在的那几手
+  const old = extra || (st && st.seed === seed ? st : {});
+  const keep = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => +k < log.length));
+  st = { seed, rules, log: [], undos: old.undos || 0, evals: keep(old.evals), flags: keep(old.flags) };
   g = new Game(seed, rules);
   journal = [];
   rounds = [];
@@ -76,8 +81,7 @@ function load() {
     const s = JSON.parse(localStorage.getItem(STORE) || "null");
     if (s && s.settings) Object.assign(settings, s.settings);
     if (s && Number.isInteger(s.seed) && Array.isArray(s.log)) {
-      rebuild(s.seed, s.rules, s.log);
-      st.undos = s.undos || 0;
+      rebuild(s.seed, s.rules, s.log, s);
       resultShownFor = st.log.length; // 刷新后不重复弹结果:停在结算页的,下面 render 会重新弹
       if (g.phase === Phase.RoundOver || g.phase === Phase.MatchOver) resultShownFor = -1;
       return;
@@ -89,6 +93,7 @@ function load() {
 }
 function resetRoundView() {
   shown = [null, null, null, null];
+  shownIdx = [-1, -1, -1, -1];
   shownTrick = g.trickId;
   lastNonPass = -1;
   sel.clear();
@@ -110,6 +115,7 @@ function act(a, replay = false) {
     const lvBefore = g.level, bankerBefore = g.banker;
     if (wasPlay && g.trickId !== shownTrick) {
       shown = [null, null, null, null];
+      shownIdx = [-1, -1, -1, -1];
       shownTrick = g.trickId;
       lastNonPass = -1;
     }
@@ -117,6 +123,7 @@ function act(a, replay = false) {
     st.log.push([mv.kind, mv.key, mv.cards]);
     if (wasPlay) {
       shown[seat] = mv;
+      shownIdx[seat] = st.log.length - 1;
       freshSeat = seat;
       if (!mv.isPass()) lastNonPass = seat;
     }
@@ -208,6 +215,7 @@ function render() {
     pl.classList.toggle("old", trickOver && lastNonPass !== s);
     pl.classList.toggle("fresh", freshSeat === s);
     const mv = shown[s];
+    pl.classList.toggle("flagged", shownIdx[s] >= 0 && !!st.flags[shownIdx[s]]);
     if (mv) {
       if (mv.isPass()) pl.innerHTML = '<span class="pass">不出</span>';
       else {
@@ -322,7 +330,7 @@ function undoTarget() {
 let wasMine = false;
 function renderActions() {
   const mine = humanTurn();
-  if (mine && !wasMine) sfx("turn");
+  if (mine && !wasMine) { sfx("turn"); prefetchEval().catch(() => {}); }
   wasMine = mine;
   $("#undoBtn").disabled = !mine || undoTarget() < 0;
   $("#sortBtn").textContent = settings.sort === "group" ? "理牌·张数" : "理牌·大小";
@@ -388,6 +396,8 @@ function showResult() {
   if (st.undos) note += `;这一场悔牌 ${st.undos} 次`;
   $("#resLine").textContent = line;
   $("#resNote").textContent = note;
+  const rv = review();
+  $("#resCoach").textContent = rv.n ? `你这局 ${rv.n} 手:和 AI 首选一致 ${rv.same} 手` + (rv.bad.length ? `,有 ${rv.bad.length} 手 AI 认为明显有更好的打法` : "") + "。" : "";
   const d = $("#resultDlg");
   if (!d.open) d.showModal();
 }
@@ -431,10 +441,16 @@ function selectedTypes() {
   return handCards.filter((c) => sel.has(c.id)).map((c) => c.t);
 }
 function playHuman(mv) {
+  const stamp = st.log.length;
+  const logBefore = st.log.slice();
+  const pre = prefetchEval();
+  hideCoach();
+  $("#toast").classList.remove("show");
   act([mv.kind, mv.key, mv.cards]);
   sel.clear();
   render();
   schedule();
+  judge(stamp, mv, pre, logBefore).catch((e) => console.warn("教练没评上", e));
 }
 $("#playBtn").onclick = () => {
   if (!humanTurn()) return;
@@ -443,6 +459,11 @@ $("#playBtn").onclick = () => {
     const opt = g.returnOptions().find((o) => types.length === 1 && o.cards[0] === types[0]);
     if (!opt) return toast("还贡要选一张不大于 10 的牌(逢人配不能还)");
     return playHuman(opt);
+  }
+  // 选的正好是提示给的那手:就按提示的解释出,不再问「当作什么」
+  if (hint && hint.stamp === st.log.length && hint.last) {
+    const a = [...types].sort((x, y) => x - y).join(), b = [...hint.last.cards].sort((x, y) => x - y).join();
+    if (a === b && !hint.last.isPass()) return playHuman(hint.last);
   }
   const ms = g.legalInterpretations(types);
   if (ms.length === 0) {
@@ -470,21 +491,24 @@ $("#hintBtn").onclick = async () => {
   if (!humanTurn()) return;
   const stamp = st.log.length;
   if (!hint || hint.stamp !== stamp) {
-    const d = await ask("rank");
+    const d = await prefetchEval();
     if (st.log.length !== stamp) return;
-    hint = { stamp, moves: d.moves.map(decode), i: 0 };
+    hint = { stamp, moves: d.moves, q: d.q, i: 0 };
   }
-  const m = hint.moves[hint.i % hint.moves.length];
+  const k = hint.i % hint.moves.length;
+  const m = hint.moves[k];
+  hint.last = m;
+  const qtxt = ` · 第 ${k + 1} 选,预计 ${lv3(hint.q[k])}`;
   hint.i++;
   sel.clear();
-  if (m.isPass()) toast("建议:不出");
+  if (m.isPass()) toast("建议:不出" + qtxt, 1800);
   else {
     const used = new Set();
     for (const t of m.cards) {
       const c = handCards.find((c) => c.t === t && !used.has(c.id));
       if (c) { used.add(c.id); sel.add(c.id); }
     }
-    if (m.kind !== Kind.Tribute) toast(m.describe(g.level) + (hint.moves.length > 1 ? " · 再按换一个" : ""), 1400);
+    toast((m.kind === Kind.Tribute ? "还这张" : m.describe(g.level)) + qtxt, 1800);
   }
   render();
 };
@@ -501,18 +525,57 @@ hand.addEventListener("pointerdown", (e) => {
   if (!el) return;
   e.preventDefault();
   const id = el.dataset.id;
-  drag = { on: !sel.has(id), seen: new Set([id]) };
-  setSel(id, drag.on);
+  // 按在已选中的牌上:先不取消 —— 可能是要往上拖去出牌;松手没动才取消
+  const was = sel.has(id);
+  drag = { on: !was, seen: new Set([id]), id, x: e.clientX, y: e.clientY, moved: false, fling: false, loupe: false, pending: was };
+  if (!was) setSel(id, true);
   hand.setPointerCapture(e.pointerId);
+  // 长按 0.45 秒不动:放大看这张牌(撤回刚才那次点选)
+  const d0 = drag;
+  d0.timer = setTimeout(() => {
+    if (drag !== d0 || d0.moved) return;
+    d0.loupe = true;
+    if (!d0.pending) setSel(id, false);
+    const c = handCards.find((c) => c.id === id);
+    if (c) showLoupe(c.t);
+  }, 450);
 });
 hand.addEventListener("pointermove", (e) => {
-  if (!drag) return;
+  if (!drag || drag.loupe) return;
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) { drag.moved = true; clearTimeout(drag.timer); }
+  // 往上拖出手牌区:拖着选中的牌去桌上出
+  const top = hand.getBoundingClientRect().top;
+  if (!drag.fling && sel.size && humanTurn() && e.clientY < top - 24 && drag.y - e.clientY > 40) {
+    drag.fling = true;
+    ghost.innerHTML = "";
+    for (const c of handCards.filter((c) => sel.has(c.id))) ghost.appendChild(cardEl(c.t, g.level));
+    ghost.hidden = false;
+    $("#arena").classList.add("drop-cue");
+  }
+  if (drag.fling) {
+    ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+    return;
+  }
+  // 主要往上走:是要拖牌,不沿路选牌
+  if (drag.y - e.clientY > Math.abs(e.clientX - drag.x)) return;
   const el = cardAt(e.clientX, e.clientY);
   if (!el || drag.seen.has(el.dataset.id)) return;
+  if (drag.pending) { drag.pending = false; setSel(drag.id, false); } // 横着扫:从已选的牌起扫就是连着取消
   drag.seen.add(el.dataset.id);
   setSel(el.dataset.id, drag.on);
 });
-const endDrag = () => { drag = null; };
+const endDrag = (e) => {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  loupe.hidden = true;
+  if (drag.fling) {
+    ghost.hidden = true;
+    $("#arena").classList.remove("drop-cue");
+    const ar = $("#arena").getBoundingClientRect();
+    if (e && e.type === "pointerup" && e.clientY < hand.getBoundingClientRect().top - 10 && e.clientY > ar.top) $("#playBtn").click();
+  } else if (drag.pending && !drag.moved && !drag.loupe) setSel(drag.id, false);
+  drag = null;
+};
 hand.addEventListener("pointerup", endDrag);
 hand.addEventListener("pointercancel", endDrag);
 function setSel(id, on) {
@@ -537,6 +600,9 @@ $("#setBtn").onclick = () => {
   $("#optAFail").checked = (st.rules.aFailLimit || 0) > 0;
   $("#optSpeed").value = String(settings.speed);
   $("#optSound").checked = settings.sound;
+  $("#optCoach").checked = settings.coach;
+  const nf = Object.keys(st.flags || {}).length;
+  $("#flagInfo").textContent = nf ? `这一场标记了 ${nf} 手,复制牌局代码时会一起带上。` : "";
   $("#importBox").hidden = true;
   $("#seedInfo").textContent = `种子 ${st.seed} · 第 ${g.roundNo} 局 · ${st.log.length} 步`;
   syncNewBtn();
@@ -567,19 +633,20 @@ $("#setDlg").addEventListener("close", () => { $("#optAFail").checked = (st.rule
 $("#setClose").onclick = () => $("#setDlg").close();
 
 // ---------------- 悔牌 / 理牌 ----------------
-$("#undoBtn").onclick = () => {
-  if (!humanTurn()) return;
+function doUndo() {
   const i = undoTarget();
   if (i < 0) return;
-  const undos = (st.undos || 0) + 1;
-  rebuild(st.seed, st.rules, st.log.slice(0, i));
-  st.undos = undos;
+  const old = st;
+  rebuild(st.seed, st.rules, st.log.slice(0, i), { ...old, undos: (old.undos || 0) + 1 });
   resultShownFor = -1;
+  if ($("#resultDlg").open) $("#resultDlg").close();
+  hideCoach();
   save();
   toast("退回到你上一手之前");
   render();
   schedule();
-};
+}
+$("#undoBtn").onclick = () => { if (humanTurn()) doUndo(); };
 $("#sortBtn").onclick = () => {
   settings.sort = settings.sort === "group" ? "rank" : "group";
   save();
@@ -633,6 +700,8 @@ function renderLog() {
   body.innerHTML = "";
   $("#tabRound").classList.toggle("on", logTab === "round");
   $("#tabMatch").classList.toggle("on", logTab === "match");
+  $("#tabReview").classList.toggle("on", logTab === "review");
+  if (logTab === "review") return renderReview(body);
   if (logTab === "match") {
     if (!rounds.length) { body.innerHTML = '<p class="res-note">这一场还没打完一局。</p>'; return; }
     const tb = document.createElement("table");
@@ -690,13 +759,18 @@ function renderLog() {
       body.appendChild(box);
     }
     const d = document.createElement("div");
-    d.className = "lrow" + (j.seat === 0 ? " me" : team(j.seat) === 0 ? " us" : "");
+    d.className = "lrow" + (j.seat === 0 ? " me" : team(j.seat) === 0 ? " us" : "") + (st.flags[j.i] ? " flagged" : "");
+    d.dataset.i = j.i;
+    d.title = "点一下标记这手有问题";
     d.innerHTML = `<span class="who">${SEAT_NAME[j.seat]}</span>`;
     if (j.mv.isPass()) d.insertAdjacentHTML("beforeend", '<span class="pass">不出</span>');
     else {
       d.appendChild(miniCards(j.mv, lv));
       d.insertAdjacentHTML("beforeend", `<span class="desc">${j.mv.describe(lv)}</span>`);
     }
+    const ev = st.evals[j.i];
+    if (ev && ev.d >= 0.45) d.insertAdjacentHTML("beforeend", `<span class="evtag ${ev.d >= 1 ? "bad" : ""}">${ev.d >= 1 ? "失误?" : "可更好"}</span>`);
+    if (st.flags[j.i]) d.insertAdjacentHTML("beforeend", '<span class="ftag">已标记</span>');
     box.appendChild(d);
   }
   if (!items.length) body.insertAdjacentHTML("beforeend", '<p class="res-note">还没人出牌。</p>');
@@ -706,6 +780,11 @@ $("#logBtn").onclick = () => { renderLog(); $("#logDlg").showModal(); $("#logBod
 $("#logClose").onclick = () => $("#logDlg").close();
 $("#tabRound").onclick = () => { logTab = "round"; renderLog(); };
 $("#tabMatch").onclick = () => { logTab = "match"; renderLog(); };
+$("#tabReview").onclick = () => { logTab = "review"; renderLog(); };
+$("#logBody").addEventListener("click", (e) => {
+  const r = e.target.closest(".lrow[data-i]");
+  if (r) openFlag(+r.dataset.i);
+});
 
 // ---------------- 音效(WebAudio 合成,不加载文件) ----------------
 let actx = null;
@@ -736,7 +815,7 @@ function sfx(kind) {
 }
 
 // ---------------- 牌局代码(复制 / 导入) ----------------
-const encodeCode = () => "GD1." + btoa(unescape(encodeURIComponent(JSON.stringify({ seed: st.seed, rules: st.rules, log: st.log, undos: st.undos || 0 }))));
+const encodeCode = () => "GD1." + btoa(unescape(encodeURIComponent(JSON.stringify({ seed: st.seed, rules: st.rules, log: st.log, undos: st.undos || 0, flags: st.flags || {}, v: "0.3.0" }))));
 function decodeCode(text) {
   const m = /GD1\.([A-Za-z0-9+/=]+)/.exec(text.replace(/\s+/g, ""));
   if (!m) throw new Error("不是牌局代码");
@@ -758,10 +837,9 @@ $("#showImport").onclick = () => { $("#importBox").hidden = !$("#importBox").hid
 $("#importGo").onclick = () => {
   try {
     const o = decodeCode($("#importText").value);
-    const keep = { seed: st.seed, rules: st.rules, log: st.log.slice(), undos: st.undos };
-    try { rebuild(o.seed, o.rules || { aFailLimit: 0 }, o.log); }
-    catch (e) { rebuild(keep.seed, keep.rules, keep.log); st.undos = keep.undos; throw new Error("这段牌局重放不了:" + e.message); }
-    st.undos = o.undos || 0;
+    const keep = { ...st, log: st.log.slice() };
+    try { rebuild(o.seed, o.rules || { aFailLimit: 0 }, o.log, { undos: o.undos || 0, flags: o.flags || {} }); }
+    catch (e) { rebuild(keep.seed, keep.rules, keep.log, keep); throw new Error("这段牌局重放不了:" + e.message); }
     resultShownFor = -1;
     save();
     $("#setDlg").close();
@@ -776,6 +854,157 @@ $("#optSound").onchange = (e) => {
   if (settings.sound && !actx) { try { actx = new AudioContext(); } catch {} }
   sfx("turn");
 };
+
+// ---------------- 教练六六:用网络的 Q 值评你的每一手 ----------------
+// 网络输出 Q = 这一局预计升级数 / 3(guandan-rl 的训练目标)。自对弈量过(tools/q-gaps.js):
+// 首选比中位出法高 0.14 Q(≈0.4 级)是常态,所以差 ≥0.45 级才说「可以更好」,≥1 级说「失误?」。都只是 AI 的估计。
+const lv3 = (q) => { const v = q * 3; return (v >= 0 ? "+" : "") + v.toFixed(1) + " 级"; };
+let evalP = null;
+function prefetchEval() {
+  const stamp = st.log.length, seed = st.seed;
+  if (evalP && evalP.stamp === stamp && evalP.seed === seed) return evalP.p;
+  const p = ask("rank").then((d) => ({ moves: d.moves.map(decode), q: d.q }));
+  evalP = { stamp, seed, p };
+  return p;
+}
+async function judge(stamp, mv, pre, logBefore) {
+  const seed = st.seed;
+  const { moves, q } = await pre;
+  let i = moves.findIndex((m) => m.equals(mv));
+  let qm;
+  if (i >= 0) qm = q[i];
+  else qm = (await ask("score", { moves: [enc(mv)], log: logBefore })).q[0];
+  if (st.seed !== seed || st.log.length <= stamp) return; // 已经悔掉了
+  const d = Math.max(0, (q[0] - qm) * 3);
+  st.evals[stamp] = { d: +d.toFixed(2), best: enc(moves[0]), q: +(qm * 3).toFixed(2), bq: +(q[0] * 3).toFixed(2), n: moves.length };
+  save();
+  if (settings.coach && d >= 0.45 && !moves[0].equals(mv)) showCoach(stamp);
+}
+function moveLabel(m, lv) {
+  if (m.isPass()) return "不出";
+  if (m.kind === Kind.Tribute) return "还 " + cardText(m.cards[0]).replace(/<[^>]+>/g, "");
+  return m.describe(lv);
+}
+let coachFor = -1;
+function showCoach(stamp) {
+  const ev = st.evals[stamp];
+  if (!ev) return;
+  coachFor = stamp;
+  const best = decode(ev.best);
+  const box = $("#coach");
+  const body = box.querySelector(".cb-text");
+  body.innerHTML = "";
+  const t = document.createElement("div");
+  t.innerHTML = `<b>${ev.d >= 1 ? "这手可能是失误" : "这手可以更好"}</b>:AI 更想${best.isPass() ? "" : "出"}`;
+  body.appendChild(t);
+  const row = document.createElement("div");
+  row.className = "cb-move";
+  if (!best.isPass()) row.appendChild(miniCards(best, g.level));
+  row.insertAdjacentHTML("beforeend", `<span>${moveLabel(best, g.level)}</span>`);
+  body.appendChild(row);
+  body.insertAdjacentHTML("beforeend", `<small>按 AI 估计,这一局能多升约 ${ev.d.toFixed(1)} 级(只是估计,不一定对)</small>`);
+  $("#cbUndo").hidden = undoTarget() !== stamp;
+  box.hidden = false;
+}
+function hideCoach() { $("#coach").hidden = true; coachFor = -1; }
+$("#cbOk").onclick = hideCoach;
+$("#cbUndo").onclick = () => { hideCoach(); doUndo(); };
+$("#cbDisagree").onclick = () => {
+  if (coachFor >= 0) {
+    st.flags[coachFor] = { note: (st.flags[coachFor]?.note) || "不同意教练", coach: 1 };
+    save();
+    toast("记下了:你觉得这手没错");
+  }
+  hideCoach();
+  render();
+};
+/** 本局你的每一手和 AI 首选比。 */
+function review() {
+  let start = 0;
+  for (let k = journal.length - 1; k >= 0; k--) if (journal[k].n) { start = k + 1; break; }
+  const mine = journal.slice(start).filter((j) => !j.n && j.seat === 0);
+  let same = 0;
+  const bad = [];
+  for (const j of mine) {
+    const ev = st.evals[j.i];
+    if (!ev) continue;
+    if (ev.d < 0.15) same++;
+    if (ev.d >= 0.45) bad.push({ j, ev });
+  }
+  return { n: mine.filter((j) => st.evals[j.i]).length, same, bad, all: mine };
+}
+function renderReview(body) {
+  const rv = review();
+  const lv = g.level;
+  if (!rv.all.length) { body.innerHTML = '<p class="res-note">这局你还没出过牌。</p>'; return; }
+  body.insertAdjacentHTML("beforeend", `<p class="res-note">第 ${g.roundNo} 局,你出了 ${rv.all.length} 手(评过 ${rv.n} 手):和 AI 首选差不多的 ${rv.same} 手,` +
+    `AI 认为明显有更好打法的 ${rv.bad.length} 手。差多少按 AI 估计的这一局升级数算,只作参考;不同意就点那一行标记。</p>`);
+  if (!rv.bad.length) { body.insertAdjacentHTML("beforeend", '<p class="res-line">这局没有明显的失误。</p>'); return; }
+  for (const { j, ev } of rv.bad) {
+    const d = document.createElement("div");
+    d.className = "rv" + (st.flags[j.i] ? " flagged" : "");
+    const best = decode(ev.best);
+    d.innerHTML = `<div class="rv-h"><span class="evtag ${ev.d >= 1 ? "bad" : ""}">${ev.d >= 1 ? "失误?" : "可更好"}</span>差约 ${ev.d.toFixed(1)} 级</div>`;
+    const a = document.createElement("div");
+    a.className = "lrow me";
+    a.dataset.i = j.i;
+    a.innerHTML = '<span class="who">你出</span>';
+    if (!j.mv.isPass()) a.appendChild(miniCards(j.mv, lv));
+    a.insertAdjacentHTML("beforeend", `<span class="desc">${moveLabel(j.mv, lv)}</span>` + (st.flags[j.i] ? '<span class="ftag">已标记</span>' : ""));
+    const b = document.createElement("div");
+    b.className = "lrow";
+    b.innerHTML = '<span class="who">AI 选</span>';
+    if (!best.isPass()) b.appendChild(miniCards(best, lv));
+    b.insertAdjacentHTML("beforeend", `<span class="desc">${moveLabel(best, lv)}</span>`);
+    d.append(a, b);
+    body.appendChild(d);
+  }
+}
+$("#resReview").onclick = () => { logTab = "review"; renderLog(); $("#logDlg").showModal(); };
+$("#optCoach").onchange = (e) => { settings.coach = e.target.checked; save(); if (!settings.coach) hideCoach(); };
+
+// ---------------- 标记有问题的一手 ----------------
+let flagI = -1;
+function openFlag(i) {
+  const j = journal.find((x) => x.i === i && !x.n);
+  if (!j) return;
+  flagI = i;
+  const f = st.flags[i];
+  $("#flagWho").textContent = `${SEAT_NAME[j.seat]}${j.ret ? "还贡" : "出的这手"}`;
+  const mv = $("#flagMove");
+  mv.innerHTML = "";
+  if (!j.mv.isPass()) mv.appendChild(miniCards(j.mv, g.level));
+  mv.insertAdjacentHTML("beforeend", `<span>${moveLabel(j.mv, g.level)}</span>`);
+  $("#flagNote").value = f ? f.note || "" : "";
+  $("#flagDel").hidden = !f;
+  $("#flagDlg").showModal();
+}
+$("#flagSave").onclick = () => {
+  if (flagI < 0) return;
+  st.flags[flagI] = { note: $("#flagNote").value.trim().slice(0, 300) };
+  save();
+  $("#flagDlg").close();
+  toast("已标记,复制牌局代码时会带上");
+  render();
+};
+$("#flagDel").onclick = () => { delete st.flags[flagI]; save(); $("#flagDlg").close(); render(); };
+$("#flagCancel").onclick = () => $("#flagDlg").close();
+for (let s2 = 0; s2 < 4; s2++) {
+  document.querySelector(`.seat.s${s2} .played`).addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (shownIdx[s2] >= 0) openFlag(shownIdx[s2]);
+  });
+}
+
+// ---------------- 拖牌出牌 / 长按放大 ----------------
+const ghost = $("#dragGhost");
+const loupe = $("#loupe");
+function showLoupe(t) {
+  loupe.innerHTML = "";
+  const c = cardEl(t, g.level);
+  loupe.appendChild(c);
+  loupe.hidden = false;
+}
 
 // ---------------- 尺寸 ----------------
 function layout() {

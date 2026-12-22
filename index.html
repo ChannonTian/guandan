@@ -42,7 +42,14 @@
     <div class="notice" id="notice" hidden></div>
     <div class="turn-slot" id="prompt" aria-live="polite"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="coach" id="coach" hidden role="status">
+      <span class="leo-avatar happy cb-ava" aria-hidden="true"></span>
+      <div class="cb-main"><div class="cb-text"></div>
+        <div class="cb-acts"><button class="btn" id="cbUndo">悔这手</button><button class="btn quiet" id="cbDisagree">我觉得没错</button><button class="btn primary" id="cbOk">知道了</button></div></div>
+    </div>
   </main>
+  <div class="drag-ghost" id="dragGhost" hidden aria-hidden="true"></div>
+  <div class="loupe" id="loupe" hidden aria-hidden="true"></div>
 
   <div class="hand-area" id="handArea"><div id="hand" role="group" aria-label="手牌"></div></div>
 
@@ -66,7 +73,8 @@
   <ol class="res-order" id="resOrder"></ol>
   <p class="res-line" id="resLine"></p>
   <p class="res-note" id="resNote"></p>
-  <div class="sheet-acts"><button class="btn primary" id="nextBtn">下一局</button></div>
+  <p class="res-note" id="resCoach"></p>
+  <div class="sheet-acts"><button class="btn" id="resReview">复盘这局</button><button class="btn primary" id="nextBtn">下一局</button></div>
 </dialog>
 
 <dialog id="setDlg" class="sheet">
@@ -74,22 +82,33 @@
   <label class="row"><input type="checkbox" id="optAFail"> <span><b>打 A 三次不过退回 2</b><small>地方规则;国家竞技规则没有这一条。改了要按下面的按钮从新的一场开始。</small></span></label>
   <label class="row"><span><b>AI 出牌速度</b></span>
     <select id="optSpeed"><option value="250">快</option><option value="700" selected>中</option><option value="1400">慢</option></select></label>
+  <label class="row"><input type="checkbox" id="optCoach"> <span><b>教练六六</b><small>你出完一手,AI 认为明显有更好的打法时提醒你(按 AI 估计的升级数,只作参考)。提示按钮会显示每个选择的估计。</small></span></label>
   <label class="row"><input type="checkbox" id="optSound"> <span><b>音效</b><small>出牌、炸弹、轮到你时提示音。</small></span></label>
   <div class="row col"><span><b>牌局代码</b><small>出问题时复制下来发给我们,可以原样重放;也能贴进来接着打别人的局。</small></span>
     <div class="code-acts"><button class="btn" id="copyCode">复制当前牌局</button><button class="btn" id="showImport">导入…</button></div>
     <div class="import" id="importBox" hidden><textarea id="importText" rows="3" placeholder="把牌局代码贴在这里"></textarea><button class="btn" id="importGo">导入并接着打</button></div>
   </div>
+  <p class="res-note" id="flagInfo"></p>
   <p class="res-note" id="setInfo"></p>
   <p class="res-note" id="seedInfo"></p>
-  <p class="res-note">测试版 v0.2.0 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
+  <p class="res-note">测试版 v0.3.0 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
   <div class="sheet-acts"><button class="btn" id="newMatchBtn">重新开一场</button><button class="btn primary" id="setClose">好</button></div>
 </dialog>
 
 <dialog id="logDlg" class="sheet wide">
   <div class="log-head"><h2>记录</h2>
-    <div class="tabs" role="tablist"><button class="btn tab on" id="tabRound" role="tab">本局出牌</button><button class="btn tab" id="tabMatch" role="tab">整场</button></div></div>
+    <div class="tabs" role="tablist"><button class="btn tab on" id="tabRound" role="tab">本局出牌</button><button class="btn tab" id="tabReview" role="tab">复盘</button><button class="btn tab" id="tabMatch" role="tab">整场</button></div></div>
   <div class="log-body" id="logBody"></div>
   <div class="sheet-acts"><button class="btn primary" id="logClose">关闭</button></div>
+</dialog>
+
+<dialog id="flagDlg" class="sheet">
+  <h2>标记这手有问题</h2>
+  <p class="res-note" id="flagWho"></p>
+  <div class="flag-move" id="flagMove"></div>
+  <textarea id="flagNote" rows="3" maxlength="300" placeholder="哪里不对?(可以不写)"></textarea>
+  <p class="res-note">标记存在这台设备上;复制牌局代码发给我们时会一起带上。</p>
+  <div class="sheet-acts"><button class="btn quiet" id="flagDel">取消标记</button><button class="btn" id="flagCancel">关闭</button><button class="btn primary" id="flagSave">标记</button></div>
 </dialog>
 
 <script type="module" src="web/play.js"></script>

@@ -257,3 +257,51 @@ button{font:inherit;color:inherit;cursor:pointer}
   .action-bar .tools .btn{padding:0 7px;font-size:13px}
 }
 @media (max-width:340px){.topbar .icon-btn{width:33px}.topbar{padding-left:6px;padding-right:6px}}
+
+/* ---------- 出牌飞入:从各家方向滑进来 ---------- */
+.seat.s0{--fx:0px;--fy:70px}.seat.s1{--fx:70px;--fy:0px}.seat.s2{--fx:0px;--fy:-60px}.seat.s3{--fx:-70px;--fy:0px}
+.played.fresh .card{animation:fly .22s var(--ease-out,ease-out)}
+@keyframes fly{from{transform:translate(var(--fx),var(--fy)) scale(.92);opacity:.35}}
+@media (prefers-reduced-motion:reduce){.played.fresh .card,#hand .card,.seat.turn .ava::after{animation:none;transition:none}}
+.seat .played{pointer-events:auto;cursor:pointer}
+.played.flagged::after{content:'已标记';position:absolute;right:-6px;top:-10px;padding:2px 6px;border-radius:999px;background:var(--brick);color:var(--card-face);font:800 10px/1 var(--font-sans)}
+
+/* ---------- 教练气泡 ---------- */
+.coach{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:28;width:min(94%,440px);display:flex;gap:8px;align-items:flex-start;
+  padding:10px 12px;border:2px solid var(--ink);border-radius:var(--radius-md);background:var(--cream);box-shadow:var(--shadow-sticker)}
+.coach[hidden]{display:none}
+.cb-ava{width:42px;height:42px;filter:drop-shadow(1px 0 0 var(--ink)) drop-shadow(-1px 0 0 var(--ink)) drop-shadow(0 1px 0 var(--ink)) drop-shadow(0 -1px 0 var(--ink))}
+.cb-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.cb-text{font:700 14px/1.45 var(--font-sans)}
+.cb-text small{display:block;color:var(--ink-soft);font-size:12px;font-weight:600}
+.cb-move{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800}
+.cb-move .mini .card{--w:30px}
+.cb-acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.cb-acts .btn{min-height:36px;font-size:14px;padding:0 12px}
+.cb-acts .btn.primary{min-width:0;font-size:14px}
+#game.m-l .coach{bottom:6px;width:min(60%,440px)}
+
+/* ---------- 复盘 / 标记 ---------- */
+.evtag{flex:none;padding:2px 7px;border-radius:999px;background:var(--honey);color:var(--ink);font:800 11px/1.2 var(--font-sans)}
+.evtag.bad{background:var(--brick);color:var(--card-face)}
+.ftag{flex:none;padding:2px 7px;border-radius:999px;border:1.5px solid var(--brick);color:var(--brick);font:800 11px/1.2 var(--font-sans)}
+.lrow[data-i]{cursor:pointer;border-radius:8px}
+@media (hover:hover){.lrow[data-i]:hover{background:var(--cream)}}
+.rv{margin:8px 0;padding:8px;border:1.5px solid var(--line);border-radius:var(--radius-md);background:var(--card-face)}
+.rv-h{display:flex;align-items:center;gap:8px;font:800 13px/1.2 var(--font-sans);margin-bottom:4px}
+.flag-move{display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-weight:800}
+.flag-move .mini .card{--w:34px}
+#flagNote{width:100%;font:15px/1.4 var(--font-sans);padding:8px;border:2px solid var(--ink);border-radius:10px;background:var(--card-face)}
+.tabs{flex-wrap:wrap}
+
+/* ---------- 拖牌 / 放大镜 ---------- */
+.drag-ghost{position:fixed;left:0;top:0;z-index:60;display:flex;pointer-events:none;margin:-60px 0 0 -30px}
+.drag-ghost[hidden]{display:none}
+.drag-ghost .card{--w:46px}
+.drag-ghost .card+.card{margin-left:-28px}
+.arena.drop-cue .felt{box-shadow:var(--shadow-sticker),inset 0 0 0 4px var(--honey)}
+.loupe{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:70;pointer-events:none;filter:drop-shadow(0 6px 0 var(--sticker-shadow))}
+.loupe[hidden]{display:none}
+.loupe .card{--w:120px}
+.loupe .card .pip{display:block}
+#game.m-l .coach{bottom:auto;top:6px}
