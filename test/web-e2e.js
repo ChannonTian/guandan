@@ -1,6 +1,6 @@
 // 网页版整局测试:起本地服务,几个设备尺寸各打若干局(真人座位用「提示」第一手出牌,偶尔点「不出」),
 // 查控制台报错、出屏、手牌重叠到看不见;截图存 test/out/。
-// 用法:node test/web-e2e.js [--rounds=2] [--port=8765] [--shots]
+// 用法:node test/web-e2e.js [--rounds=2] [--port=8765] [--shots] [--url=https://channontian.github.io/guandan/]
 import { createRequire } from "node:module";
 import http from "node:http";
 import fs from "node:fs";
@@ -14,6 +14,7 @@ const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || "").
 const ROUNDS = +arg("rounds", 2);
 const PORT = +arg("port", 8799);
 const SHOTS = process.argv.includes("--shots");
+const URL0 = arg("url", "") || `http://localhost:${PORT}/index.html`; // --url=线上地址 测已发布的站
 const out = path.join(root, "test/out");
 fs.mkdirSync(out, { recursive: true });
 
@@ -42,7 +43,7 @@ for (const sz of SIZES) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  await page.goto(`http://localhost:${PORT}/index.html`);
+  await page.goto(URL0);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => window.__gd && document.querySelector("#setInfo").textContent.includes("网络"), null, { timeout: 60000 });

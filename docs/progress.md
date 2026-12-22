@@ -23,7 +23,7 @@
   选的牌有几种解释(逢人配)时弹出让你选。
 - 显示:级牌(♥级牌标「配」、其他级牌标「级」并整张淡底);双方级数,本局打谁的级高亮;别家剩 ≤10 张时报张数;头游 / 二游 / 三游徽章;新局开头显示进贡 / 还贡 / 抗贡和谁先出;一局结算(名次、升几级、级数变化、打 A 退回)。
 - 设置:打 A 三次不过退回 2(改了重开一场)、AI 速度、重新开一场;显示 AI 平均每步耗时。
-- **GitHub Pages 测试版(v0.1.0):** `.github/workflows/pages.yml`,推 main 就发;只上 `index.html`、`web/`、`src/`、`models/`。需要产品方在仓库设置里开 Pages(Source = GitHub Actions);私有仓库开 Pages 要 GitHub 付费版,否则先把仓库改公开。版本号写在 `index.html` 设置弹层里,改了网页就加。
+- **GitHub Pages 测试版(v0.1.0),已上线:https://channontian.github.io/guandan/**(12-22 起;仓库 12-22 改公开,Pages Source = GitHub Actions)。`.github/workflows/pages.yml`,推 main 就发;只上 `index.html`、`web/`、`src/`、`models/`。上线后跑 `node test/web-e2e.js --url=https://channontian.github.io/guandan/`:12-22 六个尺寸各 1 局全过,AI 每步平均约 140 ms(线上首次加载权重 10.6 MB)。版本号写在 `index.html` 设置弹层里,改了网页就加。
 - **在线试玩:** claude.ai 私有 artifact「六六掼蛋」(只有产品方本人能开,要分享在 artifact 页面里设)。artifact 不收 `.bin`,权重传的是 base64 文本版(`tools/b64-weights.sh` 生成,`src/net.js` 取不到 `.bin` 时自动读 `.bin.b64.txt`)。更新:同一批文件 + 新 b64 用 publish_files 重发(slug `72b0a306-8856-48c9-99d9-67f8c91be9bc`)。
 - 存档:牌局 = 种子 + 规则 + 动作串,存 localStorage,刷新接着打。
 - AI 在 Web Worker 里跑(同一个种子 + 动作串重放一份牌局),界面不卡。

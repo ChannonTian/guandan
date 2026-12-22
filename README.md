@@ -2,6 +2,8 @@
 
 掼蛋规则引擎 + AI,纯 JavaScript,浏览器和 Node 都能直接跑。
 
+**[在线试玩测试版](https://channontian.github.io/guandan/)** —— 你和三个 AI 打一整场。
+
 - **规则:** 国家体育总局棋牌运动管理中心《竞技掼蛋竞赛规则(试行)》,全文存档在 [`docs/rules-2022-competition.md`](docs/rules-2022-competition.md)。
 - **AI 起点:** [wlx7/guandan-rl](https://github.com/wlx7/guandan-rl)(MIT)v1.16.1 的规则引擎与网络,从 Rust 移植成 JS;选它的理由见 [`docs/arena.md`](docs/arena.md)(公开掼蛋 AI 里最强)。
 - **对账:** JS 版与原版逐步对照,发牌、合法出法、网络输入逐位相同,网络打分误差 < 1e-5、选的牌相同,见 [`docs/progress.md`](docs/progress.md)。
