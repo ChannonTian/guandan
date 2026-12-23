@@ -22,6 +22,7 @@
 | `test/check-ref.js` | 与原版对账 |
 | `test/web-e2e.js` | 网页版整局测试(10 个设备尺寸,含遮挡检查) |
 | `test/web-states.cjs` | 少见画面的版面检查 |
+| `docs/feedback/` | 网页反馈 → GitHub issue 的中转脚本和部署步骤 |
 | `tools/ref/gen_ref.py` | 用原版生成对账数据 |
 | `tools/export_weights.py` | 原版 checkpoint → JS 权重 |
 | `tools/arena/` | 官方离线裁判下的互打脚本 |

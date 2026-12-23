@@ -5,6 +5,9 @@ import { Move, Kind, classify } from "../src/moves.js";
 import { rankOf, suitOf, strength, RANK_NAMES, BJ, SJ, wildType } from "../src/cards.js";
 import { explain, describeMove, displayOrder } from "./coach.js";
 import { Bgm, TRACKS } from "./bgm.js";
+import * as fbk from "./feedback.js";
+
+const VERSION = "0.5.0"; // 和 index.html 设置里那行一起改
 
 const $ = (s) => document.querySelector(s);
 const SEAT_NAME = ["你", "下家", "对家", "上家"];
@@ -861,13 +864,36 @@ function sfx(kind) {
 }
 
 // ---------------- 牌局代码(复制 / 导入) ----------------
-const encodeCode = () => "GD1." + btoa(unescape(encodeURIComponent(JSON.stringify({ seed: st.seed, rules: st.rules, log: st.log, undos: st.undos || 0, flags: st.flags || {}, v: "0.4.1" }))));
+const codeJson = () => JSON.stringify({ seed: st.seed, rules: st.rules, log: st.log, undos: st.undos || 0, flags: st.flags || {}, v: VERSION });
+const encodeCode = () => "GD1." + btoa(unescape(encodeURIComponent(codeJson())));
+/** 压缩过的牌局代码(GD2.,约 1/6 长),反馈用;浏览器不支持就退回 GD1。 */
+async function encodeCodeShort() {
+  try {
+    const buf = new Uint8Array(await new Response(new Blob([codeJson()]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+    let bin = "";
+    for (const b of buf) bin += String.fromCharCode(b);
+    return "GD2." + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  } catch { return encodeCode(); }
+}
+function checkCode(json) {
+  const o = JSON.parse(json);
+  if (!Number.isInteger(o.seed) || !Array.isArray(o.log)) throw new Error("代码不完整");
+  return o;
+}
 function decodeCode(text) {
   const m = /GD1\.([A-Za-z0-9+/=]+)/.exec(text.replace(/\s+/g, ""));
   if (!m) throw new Error("不是牌局代码");
-  const o = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
-  if (!Number.isInteger(o.seed) || !Array.isArray(o.log)) throw new Error("代码不完整");
-  return o;
+  return checkCode(decodeURIComponent(escape(atob(m[1]))));
+}
+async function decodeShort(text) {
+  const m = /GD2\.([A-Za-z0-9_-]+)/.exec(text.replace(/\s+/g, ""));
+  if (!m) throw new Error("不是牌局代码");
+  let json;
+  try {
+    const bin = atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
+    json = await new Response(new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+  } catch { throw new Error("代码不完整,或这个浏览器太旧解不开"); }
+  return checkCode(json);
 }
 $("#copyCode").onclick = async () => {
   const code = encodeCode();
@@ -885,9 +911,10 @@ $("#showImport").onclick = () => {
   $("#importText").value = "";
   if (!$("#importBox").hidden) $("#importBox").scrollIntoView({ block: "center" });
 };
-$("#importGo").onclick = () => {
+$("#importGo").onclick = async () => {
   try {
-    const o = decodeCode($("#importText").value);
+    const txt = $("#importText").value;
+    const o = /GD2\./.test(txt) ? await decodeShort(txt) : decodeCode(txt);
     const keep = { ...st, log: st.log.slice() };
     try { rebuild(o.seed, o.rules || { aFailLimit: 0 }, o.log, { undos: o.undos || 0, flags: o.flags || {} }); }
     catch (e) { rebuild(keep.seed, keep.rules, keep.log, keep); throw new Error("这段牌局重放不了:" + e.message); }
@@ -1087,6 +1114,77 @@ for (let s2 = 0; s2 < 4; s2++) {
     if (shownIdx[s2] >= 0) openFlag(shownIdx[s2]);
   });
 }
+
+// ---------------- 反馈问题 → GitHub issue(web/feedback.js) ----------------
+let fbKind = "ui", fbId = "", fbCodeStr = "", fbBusy = false;
+const fbUrl = () => window.__gd.feedbackUrl ?? fbk.FEEDBACK_URL;
+function openFeedback(kind) {
+  if (kind) setFbKind(kind);
+  if (!fbId) fbId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+  // 先压好:点「去 GitHub」时要在同一次点击里开新页,不能再等
+  fbCodeStr = encodeCode();
+  encodeCodeShort().then((c) => { fbCodeStr = c; });
+  $("#fbForm").hidden = false;
+  $("#fbDone").hidden = $("#fbErr").hidden = true;
+  $("#fbSend").hidden = false;
+  $("#fbGithub").hidden = true;
+  $("#fbSend").textContent = fbUrl() ? "提交" : "去 GitHub 提交";
+  $("#fbNote").textContent = "提交后公开显示在 GitHub 上,谁都能看到,别写电话、姓名这类个人信息。会带上版本号、浏览器型号和屏幕尺寸,不带昵称。" +
+    (fbUrl() ? "" : "需要登录 GitHub 账号。");
+  syncFb();
+  openDlg($("#fbDlg"));
+}
+function setFbKind(k) {
+  fbKind = k;
+  for (const b of $("#fbKinds").children) { const on = b.dataset.k === k; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); }
+}
+const syncFb = () => { $("#fbSend").disabled = fbBusy || !$("#fbText").value.trim(); };
+const fbData = () => ({
+  id: fbId, kind: fbKind, text: $("#fbText").value.trim(),
+  info: { 版本: VERSION, 屏幕: `${innerWidth}×${innerHeight} @${+devicePixelRatio.toFixed(2)}`, 浏览器: navigator.userAgent.slice(0, 300), 牌局: `第 ${g.roundNo} 局,打 ${RANK_NAMES[g.level]},${st.log.length} 步`, 规则: st.rules.aFailLimit ? "打 A 三次不过退回 2" : "国家规则" },
+  code: $("#fbCode").checked ? fbCodeStr : "",
+});
+function fbToGithub() {
+  const { url, paste } = fbk.githubLink(fbData());
+  if (paste) navigator.clipboard?.writeText(paste).catch(() => {});
+  window.open(url, "_blank", "noopener");
+}
+$("#fbOpen").onclick = () => openFeedback();
+$("#resFeedback").onclick = () => openFeedback();
+$("#fbKinds").onclick = (e) => { const b = e.target.closest("[data-k]"); if (b) setFbKind(b.dataset.k); };
+$("#fbText").oninput = syncFb;
+$("#fbGithub").onclick = fbToGithub;
+$("#fbCancel").onclick = () => $("#fbDlg").close();
+$("#fbSend").onclick = async () => {
+  if (fbBusy || !$("#fbText").value.trim()) return;
+  if (!fbUrl()) return fbToGithub();
+  const id = fbId;
+  fbBusy = true;
+  syncFb();
+  $("#fbSend").textContent = "提交中…";
+  $("#fbErr").hidden = $("#fbGithub").hidden = true;
+  $("#fbText").disabled = true;
+  try {
+    const r = await fbk.submit(fbData(), fbUrl());
+    $("#fbText").value = "";
+    fbId = ""; // 下一条用新编号
+    $("#fbForm").hidden = $("#fbSend").hidden = true;
+    const a = document.createElement("a");
+    a.href = r.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `#${r.number}`;
+    $("#fbDone").replaceChildren("收到了,谢谢。编号 ", a, ",点编号能看处理进度。");
+    $("#fbDone").hidden = false;
+  } catch (e) {
+    fbId = id; // 重试还用同一个编号,不会重复建
+    $("#fbErr").textContent = `${e.message}。你写的内容还在,可以再试一次,或去 GitHub 提交(要登录)。`;
+    $("#fbErr").hidden = $("#fbGithub").hidden = false;
+    $("#fbErr").scrollIntoView({ block: "nearest" });
+  } finally {
+    fbBusy = false;
+    $("#fbText").disabled = false;
+    $("#fbSend").textContent = "提交";
+    syncFb();
+  }
+};
 
 // ---------------- 拖牌出牌 / 长按放大 ----------------
 const ghost = $("#dragGhost");

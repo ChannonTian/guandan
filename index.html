@@ -74,11 +74,11 @@
   <p class="res-line" id="resLine"></p>
   <p class="res-note" id="resNote"></p>
   <p class="res-note" id="resCoach"></p>
-  <div class="sheet-acts"><button class="btn" id="resReview">复盘这局</button><button class="btn primary" id="nextBtn">下一局</button></div>
+  <div class="sheet-acts"><button class="btn quiet push" id="resFeedback">反馈</button><button class="btn" id="resReview">复盘这局</button><button class="btn primary" id="nextBtn">下一局</button></div>
 </dialog>
 
 <dialog id="setDlg" class="sheet">
-  <h2>设置</h2>
+  <div class="log-head"><h2>设置</h2><button class="btn" id="fbOpen">反馈问题</button></div>
   <label class="row"><input type="checkbox" id="optAFail"> <span><b>打 A 三次不过退回 2</b><small>地方规则;国家竞技规则没有这一条。改了要按下面的按钮从新的一场开始。</small></span></label>
   <label class="row"><span><b>AI 出牌速度</b></span>
     <select id="optSpeed"><option value="250">快</option><option value="700" selected>中</option><option value="1400">慢</option></select></label>
@@ -95,7 +95,7 @@
   <p class="res-note" id="flagInfo"></p>
   <p class="res-note" id="setInfo"></p>
   <p class="res-note" id="seedInfo"></p>
-  <p class="res-note">测试版 v0.4.1 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
+  <p class="res-note">测试版 v0.5.0 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
   <div class="sheet-acts"><button class="btn" id="newMatchBtn">重新开一场</button><button class="btn primary" id="setClose">好</button></div>
 </dialog>
 
@@ -113,6 +113,20 @@
   <textarea id="flagNote" rows="3" maxlength="300" placeholder="哪里不对?(可以不写)"></textarea>
   <p class="res-note">标记存在这台设备上;复制牌局代码发给我们时会一起带上。</p>
   <div class="sheet-acts"><button class="btn quiet" id="flagDel">取消标记</button><button class="btn" id="flagCancel">关闭</button><button class="btn primary" id="flagSave">标记</button></div>
+</dialog>
+
+<dialog id="fbDlg" class="sheet">
+  <h2>反馈问题</h2>
+  <div id="fbForm">
+    <div class="fb-kinds" id="fbKinds" role="radiogroup" aria-label="哪一类">
+      <button class="btn tab on" data-k="ui" role="radio" aria-checked="true">界面问题</button><button class="btn tab" data-k="ai" role="radio" aria-checked="false">AI 出牌不对</button><button class="btn tab" data-k="rule" role="radio" aria-checked="false">规则不对</button><button class="btn tab" data-k="idea" role="radio" aria-checked="false">建议</button></div>
+    <textarea id="fbText" rows="4" maxlength="1000" placeholder="哪里不对?当时在做什么?" aria-label="问题描述"></textarea>
+    <label class="row"><input type="checkbox" id="fbCode" checked> <span><b>附上当前牌局</b><small>能原样重放这一场,方便查问题。里面有每一手牌和你写的标记。</small></span></label>
+    <p class="res-note" id="fbNote"></p>
+    <p class="res-line" id="fbErr" role="alert" hidden></p>
+  </div>
+  <p class="res-line" id="fbDone" role="status" hidden></p>
+  <div class="sheet-acts"><button class="btn quiet" id="fbCancel">关闭</button><button class="btn" id="fbGithub" hidden>去 GitHub 提交</button><button class="btn primary" id="fbSend">提交</button></div>
 </dialog>
 
 <script type="module" src="web/play.js"></script>
