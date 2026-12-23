@@ -20,7 +20,8 @@
 | `models/rl-v1.16.1.*` | guandan-rl v1.16.1 随包网络(768 宽、LSTM 384、读最近 96 手;530 万参数,float16 10.6 MB) |
 | `index.html`、`web/` | 网页版:真人对 3 个 AI(沿用六六八十分的设计;AI 跑在 Web Worker) |
 | `test/check-ref.js` | 与原版对账 |
-| `test/web-e2e.js` | 网页版整局测试(6 个设备尺寸) |
+| `test/web-e2e.js` | 网页版整局测试(10 个设备尺寸,含遮挡检查) |
+| `test/web-states.cjs` | 少见画面的版面检查 |
 | `tools/ref/gen_ref.py` | 用原版生成对账数据 |
 | `tools/export_weights.py` | 原版 checkpoint → JS 权重 |
 | `tools/arena/` | 官方离线裁判下的互打脚本 |

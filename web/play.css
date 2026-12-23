@@ -1,6 +1,8 @@
 /* 六六掼蛋:沿用六六八十分的设计(liuliu-tokens:纸色底、毛毡牌桌、墨描边贴纸卡、蜂蜜黄主按钮),按掼蛋改造 */
 :root{--leo-img:url(assets/leo.webp);--tap:var(--size-tap,44px)}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+dialog:focus{outline:none}
 html{color-scheme:light}
 html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:var(--font-sans);overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -52,10 +54,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 .seat{position:absolute;display:flex;align-items:center;gap:8px;pointer-events:none}
 .seat.s2{top:10px;left:50%;transform:translateX(-50%);flex-direction:column}
-.seat.s3{left:10px;top:30%;flex-direction:column;align-items:flex-start}
-.seat.s1{right:10px;top:30%;flex-direction:column;align-items:flex-end}
-.seat.s0{bottom:10px;left:10px;right:10px;flex-direction:column-reverse;align-items:center}
-.seat.s0 .label{position:absolute;left:0;bottom:0}
+.seat.s3{left:10px;top:28%;flex-direction:column;align-items:flex-start}
+.seat.s1{right:10px;top:28%;flex-direction:column;align-items:flex-end}
+.seat.s0{bottom:20px;left:10px;right:10px;flex-direction:column-reverse;align-items:center}
+.seat.s0 .label{position:absolute;left:0;bottom:-10px}
 
 .label{position:relative;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px 0 3px;border:2px solid var(--ink);border-radius:999px;
   background:var(--cream);box-shadow:var(--shadow-card);white-space:nowrap;transition:background .2s}
@@ -64,8 +66,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .s2 .ava{background:var(--teal)}
 .s0 .ava{background:var(--honey);color:var(--ink)}
 .label .name{font:900 14px/1 var(--font-heading)}
-.s0 .label{padding:2px}.s0 .label .name{display:none}
-.label .tags{position:absolute;right:-10px;top:-10px;display:flex;gap:3px}
+.s0 .label{padding:2px}.s0 .label .name{display:none}.s0 .label:has(.tag){padding-right:8px}
+.label .tags{display:flex;gap:3px}.label .tags:empty{display:none}
 .tag{display:grid;place-items:center;height:21px;min-width:21px;padding:0 5px;border-radius:999px;background:var(--ink);color:var(--cream);
   font:900 12px/1 var(--font-sans);box-shadow:0 0 0 1.5px var(--cream)}
 .tag.cnt{background:var(--brick)}
@@ -78,7 +80,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 .played{position:relative;display:flex;min-height:calc(var(--tcw)*1.43);align-items:center}
 .played .card{--w:var(--tcw)}
-.played .card+.card{margin-left:calc(var(--tcw)*-.5)}
+.played .card+.card{margin-left:calc(var(--tcw)*(min(.5,var(--tot,2.4)/var(--n1,1)) - 1))}/* 露出半张;6 张以上总宽封顶,免得碰到旁边的座位 */
 .played .pass{font:900 17px/1 var(--font-heading);color:var(--cream);opacity:.85;padding:6px 10px;letter-spacing:.1em}
 .played .kind{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);font:800 11px/1 var(--font-sans);color:var(--cream);white-space:nowrap;
   background:rgba(18,40,29,.55);padding:3px 7px;border-radius:999px}
@@ -90,9 +92,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .notice{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;max-width:86%;padding:10px 14px;border:2px solid var(--ink);border-radius:var(--radius-md);
   background:var(--cream);box-shadow:var(--shadow-card);font:700 14px/1.5 var(--font-sans);text-align:center}
 .notice .tcard{font-weight:900}
-.toast{position:absolute;left:50%;bottom:calc(var(--tcw,44px)*1.43 + 62px);transform:translateX(-50%);z-index:30;padding:8px 14px;border-radius:999px;
+/* 有公告时桌上还没牌:公告贴着「轮到你」上方摆,两样都看得全 */
+#game:not(.m-l):not(.m-w) .notice{top:auto;bottom:52px;padding:8px 14px;line-height:1.4;transform:translateX(-50%)}
+#game:not(.m-l) .arena.has-notice .turn-slot,#game:not(.m-l) .arena.has-notice .toast{bottom:18px}
+/* 提示盖在「轮到你」那行上,不挡桌上的牌 */
+.toast{position:absolute;left:50%;bottom:calc(var(--tcw,44px)*1.43 + 30px);transform:translateX(-50%);max-width:calc(100% - 20px);z-index:30;padding:8px 14px;border-radius:999px;
   background:var(--ink);color:var(--cream);font:800 14px/1 var(--font-sans);white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
+.toast.in-dlg{position:fixed;bottom:auto;top:max(10px,env(safe-area-inset-top));white-space:normal;line-height:1.35;text-align:center;width:max-content;max-width:86vw}
 
 /* ---------- 牌面(与八十分同一套;--w 决定一切尺寸) ---------- */
 .card{--w:64px;position:relative;display:block;width:var(--w);height:calc(var(--w)*1.43);flex:none;container-type:inline-size;user-select:none;-webkit-user-select:none;color:var(--suit-spade)}
@@ -109,6 +116,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .played .card .pip,.notice .card .pip{display:block}
 .card .cat-tl{position:absolute;left:3cqw;top:4cqw;width:40cqw;height:40cqw}
 .card .cat-big{position:absolute;right:6cqw;bottom:8cqw;width:60cqw;height:60cqw}
+.card .jt{display:none;position:absolute;left:5cqw;top:46cqw;font:900 15cqw/1 var(--font-sans);color:var(--ink)}
+#hand .card:not(.last) .cat-big{display:none}
+#hand .card .jt{display:block}
 .card .cat-tl>.joker-art,.card .cat-big>.joker-art{width:100%;height:100%}
 .joker-art{display:inline-block;vertical-align:middle;filter:drop-shadow(1px 0 0 var(--ink)) drop-shadow(-1px 0 0 var(--ink)) drop-shadow(0 1px 0 var(--ink)) drop-shadow(0 -1px 0 var(--ink))}
 .leo-sil{display:block;width:100%;height:100%;-webkit-mask:var(--leo-img) no-repeat 0 50%/300% auto;mask:var(--leo-img) no-repeat 0 50%/300% auto}
@@ -126,7 +136,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 #hand .card{position:absolute;left:0;top:0;cursor:pointer;transition:transform var(--dur-tap,.12s) var(--ease-out,ease-out)}
 #hand .card.sel{transform:translateY(calc(var(--w)*-.22))}
 #hand .card.sel .face{background:var(--teal-tint);border-color:var(--teal);box-shadow:0 0 0 2px var(--teal),0 3px 0 var(--sticker-shadow)}
-#hand .card.got .face{box-shadow:0 0 0 3px var(--honey),0 3px 0 var(--sticker-shadow)}
+/* 收到的贡牌:整张蜜色底 + 「贡」字(只描边会被旁边的牌盖掉,看着像两张) */
+#hand .card.got:not(.sel) .face{background:#FBDC93}
+#hand .card.got .face::after{content:'贡';position:absolute;left:6cqw;top:80cqw;padding:3cqw 5cqw;border-radius:999px;background:var(--brick);color:var(--card-face);font:900 15cqw/1 var(--font-sans)}
 @media (hover:hover){#hand .card:hover .face{border-color:var(--teal)}}
 
 /* ---------- 操作条 ---------- */
@@ -134,7 +146,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .action-bar .tools{display:flex;gap:2px;min-width:0}
 .action-bar .tools .btn{padding:0 10px;font-size:14px}
 /* 轮到你:桌上、你出牌区上方的一行字(八十分的 turn-slot) */
-.turn-slot{position:absolute;left:50%;bottom:calc(var(--tcw,44px)*1.43 + 22px);transform:translateX(-50%);z-index:6;white-space:nowrap;
+.turn-slot{position:absolute;left:50%;bottom:calc(var(--tcw,44px)*1.43 + 30px);transform:translateX(-50%);z-index:6;white-space:nowrap;
   font:800 14px/1 var(--font-sans);color:var(--cream);opacity:.9;pointer-events:none}
 .turn-slot:empty{display:none}
 .turn-slot.mine{padding:7px 14px;border:2px solid var(--ink);border-radius:999px;background:var(--honey);color:var(--ink);opacity:1;box-shadow:var(--shadow-card)}
@@ -179,13 +191,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 #game.m-l .seat.s3,#game.m-l .seat.s1{top:18%;}
 #game.m-l .seat.s3{flex-direction:row;align-items:center}
 #game.m-l .seat.s1{flex-direction:row-reverse;align-items:center}
-#game.m-l .action-bar{position:absolute;right:16px;bottom:calc(var(--hand-h,96px) + 6px);padding:0;z-index:25;background:none}
+#game.m-l{padding-bottom:max(3px,env(safe-area-inset-bottom))}
+#game.m-l .action-bar{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(var(--hand-h,96px) + 12px + env(safe-area-inset-bottom));padding:0;z-index:25;background:none}
 #game.m-l .action-bar{justify-content:flex-end;gap:6px}
 #game.m-l .action-bar .tools .btn{color:var(--cream)}
 #game.m-l .btn{min-height:38px;padding:0 13px}
 #game.m-l .btn.primary{min-width:80px;font-size:16px}
 #game.m-l .seat.s0{left:80px;right:350px}
-#game.m-l .turn-slot{bottom:calc(var(--tcw,38px)*1.43 + 16px)}
+/* 横屏中间只够放对家的牌:「轮到你」和提示放到按钮上方 */
+#game.m-l .turn-slot,#game.m-l .toast:not(.in-dlg){left:auto;right:8px;bottom:54px;transform:none}
+#game.m-l .notice{left:108px;top:12px;transform:none;padding:6px 10px;font-size:13px;line-height:1.4;text-align:left}
 #game.m-l .interp{bottom:calc(var(--hand-h,96px) + 54px)}
 
 /* ---------- 宽屏 ---------- */
@@ -310,3 +325,32 @@ button{font:inherit;color:inherit;cursor:pointer}
 .s0 .label.named{padding:2px 12px 2px 2px}.s0 .label.named .name{display:inline;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #optNick{width:8.5em;min-height:36px;padding:0 10px;border:2px solid var(--ink);border-radius:10px;font:600 15px var(--font-sans);background:var(--card-face)}
 #game.m-l .s0 .label.named .name{max-width:3.2em}
+.mem-row .mc.jk{flex-grow:1.55}
+#game.m-w .mem-row{padding:0 20px 4px}
+#game.m-w .hand-area{margin:0 20px}
+.mini .card .pt.lv{display:none}
+#setDlg .sheet-acts{position:sticky;bottom:-14px;margin:12px -18px -14px;padding:10px 18px 14px;background:var(--paper);border-top:1px solid var(--line)}
+/* iOS 上输入框字号小于 16px 会自动放大页面 */
+#optNick,#flagNote,.import textarea{font-size:16px}
+/* 竖屏:左右两家的名次 / 剩牌标签挂在名牌内侧上角,给中间对家的牌让地方 */
+#game:not(.m-l):not(.m-w) .s1 .tags,#game:not(.m-l):not(.m-w) .s3 .tags{position:absolute;top:-13px}
+#game:not(.m-l):not(.m-w) .s3 .tags{right:-8px}
+#game:not(.m-l):not(.m-w) .s1 .tags{left:-8px}
+/* 教练气泡不超过牌桌,太长里面滚;横屏时按钮让开(牌桌是停住的,关掉气泡再出牌) */
+.coach{max-height:calc(100% - 20px)}
+.cb-main{max-height:inherit;overflow:hidden}.cb-text{min-height:0;overflow-y:auto}
+.cb-main{align-self:stretch}.cb-acts{flex:none}
+#game.m-l .coach{width:min(76%,520px);max-height:calc(100% - 12px);padding:8px 12px}
+#game.m-l:has(#coach:not([hidden])) .action-bar{visibility:hidden}
+#game.m-l .seat.s0 .label{left:-70px}
+/* 矮牌桌:中间放不下「轮到你」,挪到右下角;两边座位再高一点 */
+#game.m-s .arena{--tot:1.8}
+#game.m-l .arena{--tot:2.2}
+#game.m-s .seat.s1,#game.m-s .seat.s3{top:24%}
+#game.m-s .arena:not(.has-notice) .turn-slot{left:auto;right:10px;bottom:12px;transform:none;padding:7px 10px;font-size:13px}
+#game.m-s .toast:not(.in-dlg){bottom:12px}
+#game.m-s .notice{bottom:50px;padding:6px 12px;line-height:1.4}
+#game.m-s .arena.has-notice .turn-slot{bottom:10px}
+#hand .card .cat-tl{width:36cqw;height:36cqw}
+.interp #interpCancel{min-height:34px;margin:-2px 0 -4px}
+@media (max-width:420px){.coach{padding:10px}.cb-ava{width:34px;height:34px}.cb-acts{gap:4px}.cb-acts .btn{padding:0 10px}}

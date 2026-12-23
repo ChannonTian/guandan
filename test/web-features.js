@@ -128,7 +128,10 @@ check(nf === 1, "记录里标记一手");
 // 6) 复盘页有内容;牌局代码带标记
 await page.evaluate(() => { document.querySelector("#logBtn").click(); document.querySelector("#tabReview").click(); });
 const rvText = await page.textContent("#logBody");
-check(rvText.includes("你出了"), "复盘页");
+const mineN = await page.evaluate(() => { // 本局你出过几手(刚开新局可能是 0)
+  return window.__gd.g.history.filter((h) => (h.player ?? h.seat ?? h[0]) === 0).length;
+});
+check(rvText.includes(mineN ? "你出了" : "这局你还没出过牌"), `复盘页(本局你出过 ${mineN} 手:${rvText.slice(0, 24)})`);
 await page.evaluate(() => document.querySelector("#logDlg").close());
 const codeOk = await page.evaluate(() => {
   document.querySelector("#setBtn").click();

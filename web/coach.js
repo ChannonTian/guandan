@@ -1,12 +1,12 @@
 // 教练讲「为什么」:按规则比较你出的这手和 AI 首选,挑一两条说得清的差别。
 // 网络只给一个总分(预计升级数),没有分项;这里的理由是事后按牌面结构归纳的,不是网络「真正的想法」,
 // 所以措辞一律是「可能是因为」。说不清的时候就老实说说不清。纯函数,Node 里也能跑(test/coach-explain.js)。
-import { Kind, KIND_NAMES } from "../src/moves.js";
+import { Kind, KIND_NAMES, rankFromStrength } from "../src/moves.js";
 import { rankOf, wildType, RANK_NAMES, SJ, BJ } from "../src/cards.js";
 
 const NAME = ["你", "下家", "对家", "上家"];
 /** 牌型说明,大小王写中文(引擎里的 describe 用 SJ / BJ)。 */
-export const describeMove = (m, level) => m.describe(level).replace(/\bSJ\b/g, "小王").replace(/\bBJ\b/g, "大王");
+export const describeMove = (m, level) => m.describe(level).replace(/^(\d+)张(.+)炸弹$/, "$1 张 $2 炸弹").replace(/\bSJ\b/g, "小王").replace(/\bBJ\b/g, "大王");
 const partner = (p) => (p + 2) & 3;
 const isOpp = (me, p) => ((p - me) & 1) === 1;
 
@@ -109,4 +109,28 @@ export function explain(s, mine, best) {
   }
   for (const x of extra) if (out.length < 2) out.push(x);
   return out;
+}
+
+/** 摆在桌上的顺序:顺子类按点数排、逢人配放在它顶替的位置;三带二先三张后一对。只管显示,不改这手牌。 */
+export function displayOrder(mv, level) {
+  const wt = wildType(level);
+  const rest = mv.cards.filter((c) => c !== wt), wilds = mv.cards.filter((c) => c === wt);
+  const seq = (p) => (p + 12) % 13; // 顺子位置 0 = A(当 1),1 = 2 … 13 = A
+  let want;
+  if (mv.kind === Kind.Straight || mv.kind === Kind.StraightFlush) want = [0, 1, 2, 3, 4].map((i) => seq(mv.key + i));
+  else if (mv.kind === Kind.Tube) want = [0, 0, 1, 1, 2, 2].map((i) => seq(mv.key + i));
+  else if (mv.kind === Kind.Plate) want = [0, 0, 0, 1, 1, 1].map((i) => seq(mv.key + i));
+  else if (mv.kind === Kind.FullHouse) {
+    const t = rankFromStrength(mv.key, level);
+    const other = rest.find((c) => rankOf(c) !== t);
+    want = [t, t, t, other === undefined ? -1 : rankOf(other), other === undefined ? -1 : rankOf(other)];
+  } else return [...rest, ...wilds];
+  const out = [];
+  for (const r of want) {
+    const i = rest.findIndex((c) => rankOf(c) === r);
+    if (i >= 0) out.push(rest.splice(i, 1)[0]);
+    else if (wilds.length) out.push(wilds.pop());
+    else return mv.cards;
+  }
+  return rest.length || wilds.length ? mv.cards : out;
 }

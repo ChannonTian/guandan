@@ -5,7 +5,10 @@ import { createRequire } from "node:module";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
+
+import { findOverlaps } from "./ui-overlap.js";
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
@@ -32,13 +35,20 @@ const SIZES = [
   { name: "iphone-14-land", viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
   { name: "android-small", viewport: { width: 360, height: 740 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
   { name: "ipad", viewport: { width: 820, height: 1180 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
+  { name: "se-bar", viewport: { width: 375, height: 553 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
+  { name: "android-360", viewport: { width: 360, height: 640 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
+  { name: "land-small", viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
+  { name: "ipad-land", viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
   { name: "desktop", viewport: { width: 1366, height: 800 }, deviceScaleFactor: 1 },
 ];
 
 const browser = await chromium.launch();
 let fail = 0;
-for (const sz of SIZES) {
-  const ctx = await browser.newContext({ ...sz, permissions: ["clipboard-read", "clipboard-write"] });
+// 同时跑几个尺寸(默认按核数),总时间短一些
+const JOBS = +arg("jobs", Math.max(1, Math.min(4, os.cpus().length - 1)));
+const queue = SIZES.filter((z) => !arg("only", "") || arg("only", "").split(",").includes(z.name));
+async function runSize(sz) {
+  const ctx = await browser.newContext({ ...sz, reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -80,6 +90,7 @@ for (const sz of SIZES) {
       await page.click("#nextBtn");
       continue;
     }
+    if (await page.evaluate(() => !document.querySelector('#coach').hidden)) { await page.click('#cbOk'); continue; } // 教练开着牌桌是停的
     if (state.interp) { await page.click("#interpOpts .btn"); continue; }
     if ((state.phase === 0 || state.phase === 1) && state.cur === 0 && !state.wait) {
       // 版面检查:手牌都在屏内、每张至少露出点数那一截
@@ -104,6 +115,9 @@ for (const sz of SIZES) {
         return bad;
       });
       lay.forEach((x) => issues.add(x));
+      const ov = await page.evaluate(findOverlaps);
+      if (ov.length && !ov.every((x) => issues.has(x))) await page.screenshot({ path: path.join(out, `bad-${sz.name}-${issues.size}.png`) });
+      ov.forEach((x) => issues.add(x));
       if (humanMoves === 2) await page.click("#sortBtn");
       // 每 7 手悔一次:悔完还是轮到你、log 变短
       if (humanMoves % 7 === 5 && !(await page.evaluate(() => document.querySelector("#undoBtn").disabled))) {
@@ -135,16 +149,20 @@ for (const sz of SIZES) {
   const rt = await page.evaluate(async () => {
     const before = JSON.stringify(window.__gd.st.log);
     document.querySelector("#setBtn").click();
+    // 几个尺寸同时跑,系统剪贴板是共用的:各页自己接住
+    let clip = "";
+    navigator.clipboard.writeText = async (t) => { clip = t; };
     document.querySelector("#copyCode").click();
     await new Promise((r) => setTimeout(r, 300));
     let code = document.querySelector("#importText").value;
-    if (!code) code = await navigator.clipboard.readText().catch(() => "");
+    if (!code) code = clip;
     document.querySelector("#importBox").hidden = false;
     document.querySelector("#importText").value = code;
     document.querySelector("#importGo").click();
-    return before === JSON.stringify(window.__gd.st.log) && code.startsWith("GD1.");
+    const ok = before === JSON.stringify(window.__gd.st.log) && code.startsWith("GD1.");
+    return ok ? "" : `牌局代码导入后不一致(${document.querySelector("#toast").textContent};代码 ${code.length} 字)`;
   });
-  if (!rt) issues.add("牌局代码导入后不一致");
+  if (rt) issues.add(rt);
   const ms = await page.evaluate(() => window.__gd.aiMs);
   const avg = ms.reduce((a, b) => a + b, 0) / (ms.length || 1);
   const ok = errors.length === 0 && issues.size === 0 && rounds >= ROUNDS;
@@ -153,6 +171,7 @@ for (const sz of SIZES) {
     (issues.size ? " 版面:" + [...issues].join(",") : "") + (errors.length ? " 报错:" + errors.slice(0, 3).join(" | ") : ""));
   await ctx.close();
 }
+await Promise.all(Array.from({ length: JOBS }, async () => { while (queue.length) await runSize(queue.shift()); }));
 await browser.close();
 server.close();
 process.exit(fail ? 1 : 0);
