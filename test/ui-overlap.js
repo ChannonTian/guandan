@@ -2,6 +2,8 @@
 // 之前的测试只查「出没出屏」,「轮到你」盖住对家的牌这类问题查不出来。
 export function findOverlaps() {
   const bad = [];
+  const arena = document.querySelector("#arena");
+  arena.classList.add("measuring"); // 滑入动画途中会经过名牌,量停下来的位置
   const vis = (e) => { if (!e || e.hidden || !e.getClientRects().length) return false; const c = getComputedStyle(e); return c.visibility !== "hidden" && +c.opacity > 0.05; };
   const box = (es) => {
     const rs = es.map((e) => e.getBoundingClientRect()).filter((r) => r.width);
@@ -17,7 +19,7 @@ export function findOverlaps() {
   }
   add("轮到你", q("#prompt").filter((e) => e.textContent));
   add("公告", q("#notice"));
-  for (const id of ["#sortBtn", "#undoBtn", "#passBtn", "#hintBtn", "#playBtn"]) add(id, q(id), false);
+  for (const id of ["#sfBtn", "#sortBtn", "#undoBtn", "#passBtn", "#hintBtn", "#playBtn"]) add(id, q(id), false);
   add("顶栏", q(".topbar .chip"), false);
   add("顶栏按钮", q(".topbar .icon-btn"), false);
   add("手牌", q("#hand .card"), false);
@@ -32,5 +34,6 @@ export function findOverlaps() {
     if (x.l < -1 || x.r > innerWidth + 1 || x.t < -1 || x.b > innerHeight + 1) bad.push(`${x.name} 出屏`);
   }
   for (const c of q(".topbar .chip, .mem-row .mc b, .btn, .label .name")) if (vis(c) && c.scrollWidth > c.clientWidth + 2 && getComputedStyle(c).display !== "inline" && getComputedStyle(c).textOverflow !== "ellipsis") bad.push(`文字挤不下:${c.textContent.trim()}`);
+  arena.classList.remove("measuring");
   return bad;
 }

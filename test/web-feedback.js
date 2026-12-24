@@ -57,10 +57,11 @@ for (const [n, w, h] of [["390x664", 390, 664], ["360x640", 360, 640], ["667x331
   check(!JSON.stringify(sent[1].info).includes("昵称"), `${n} 不带昵称`);
   // 压缩代码导回来,动作串不变
   const same = await p.evaluate(async (code) => {
-    const s = window.__gd.st, before = JSON.stringify([s.seed, s.log]);
+    const seed0 = window.__gd.st.seed, log0 = window.__gd.st.log.slice(); // 提交后 AI 可能又走了几步,只比共同的那一段
     document.querySelector("#importText").value = code; document.querySelector("#importGo").click();
-    await new Promise((r) => setTimeout(r, 400));
-    return JSON.stringify([window.__gd.st.seed, window.__gd.st.log.slice(0, JSON.parse(before)[1].length)]) === before && !document.querySelector("#setDlg").open;
+    for (let i = 0; i < 50 && document.querySelector("#setDlg").open; i++) await new Promise((r) => setTimeout(r, 100));
+    const s = window.__gd.st, n = Math.min(s.log.length, log0.length);
+    return s.seed === seed0 && log0.length - s.log.length < 12 && JSON.stringify(s.log.slice(0, n)) === JSON.stringify(log0.slice(0, n)) && !document.querySelector("#setDlg").open;
   }, sent[1].code);
   check(same, `${n} GD2 代码能导入`);
   await p.evaluate(() => { document.querySelector("#fbDlg").close(); window.__gd.feedbackUrl = ""; document.querySelector("#fbOpen").click(); });

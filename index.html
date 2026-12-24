@@ -55,7 +55,8 @@
 
   <footer class="action-bar" id="actionBar">
     <div class="tools">
-      <button class="btn quiet" id="sortBtn" title="切换手牌排法">理牌</button>
+      <button class="btn quiet" id="sfBtn" title="选出手里的同花顺,再按换下一手">同花顺</button>
+      <button class="btn quiet" id="sortBtn" title="选几张牌理成一组;不选牌就自动理出同花顺和炸弹">理牌</button>
       <button class="btn quiet" id="undoBtn" title="退回到你上一手出牌之前">悔牌</button>
     </div>
     <div class="acts">
@@ -72,6 +73,7 @@
   <h2 id="resTitle">本局结果</h2>
   <ol class="res-order" id="resOrder"></ol>
   <p class="res-line" id="resLine"></p>
+  <div class="res-track" id="resTrack" role="img"></div>
   <p class="res-note" id="resNote"></p>
   <p class="res-note" id="resCoach"></p>
   <div class="sheet-acts"><button class="btn quiet push" id="resFeedback">反馈</button><button class="btn" id="resReview">复盘这局</button><button class="btn primary" id="nextBtn">下一局</button></div>
@@ -82,6 +84,8 @@
   <label class="row"><input type="checkbox" id="optAFail"> <span><b>打 A 三次不过退回 2</b><small>地方规则;国家竞技规则没有这一条。改了要按下面的按钮从新的一场开始。</small></span></label>
   <label class="row"><span><b>AI 出牌速度</b></span>
     <select id="optSpeed"><option value="250">快</option><option value="700" selected>中</option><option value="1400">慢</option></select></label>
+  <label class="row"><span><b>手牌排法</b><small>竖排:同点数叠成一列,对子、炸弹一眼看出。自动:横屏和大屏竖排,手机竖屏横排。</small></span>
+    <select id="optHand"><option value="auto">自动</option><option value="col">竖排</option><option value="rank">横排·大小</option><option value="group">横排·张数</option></select></label>
   <label class="row"><input type="checkbox" id="optCoach"> <span><b>教练六六</b><small>你出完一手,AI 认为明显有更好的打法时提醒你(按 AI 估计的升级数,只作参考)。提示按钮会显示每个选择的估计。</small></span></label>
   <label class="row"><span><b>昵称</b><small>显示在你的座位上,最多 8 个字;只存在这台设备上。</small></span>
     <input type="text" id="optNick" maxlength="8" placeholder="我" autocomplete="off"></label>
@@ -95,7 +99,7 @@
   <p class="res-note" id="flagInfo"></p>
   <p class="res-note" id="setInfo"></p>
   <p class="res-note" id="seedInfo"></p>
-  <p class="res-note">测试版 v0.5.0 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
+  <p class="res-note">测试版 v0.6.0 · AI 来自 <a href="https://github.com/wlx7/guandan-rl">guandan-rl</a>(MIT)· 规则按国家《竞技掼蛋竞赛规则(试行)》</p>
   <div class="sheet-acts"><button class="btn" id="newMatchBtn">重新开一场</button><button class="btn primary" id="setClose">好</button></div>
 </dialog>
 

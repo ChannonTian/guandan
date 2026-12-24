@@ -362,3 +362,62 @@ button{font:inherit;color:inherit;cursor:pointer}
 #fbDlg .sheet-acts .btn{padding:0 12px}#fbDlg .sheet-acts .btn.primary{min-width:76px}
 .sheet-acts .push{margin-right:auto}
 #resultDlg .btn.quiet{padding:0 8px}
+
+/* ---------- 竖排手牌:同点数一列,点数和花色并排写在露出的那一条上 ---------- */
+#hand.cols .card{height:var(--ch)}
+#hand.cols .card .tl{left:9cqw;top:min(5cqw,calc(var(--st,99px)*.12));font-size:min(36cqw,calc(var(--st,99px)*.92))}
+#hand.cols .card.two .tl{font-size:min(32cqw,calc(var(--st,99px)*.86));top:min(7cqw,calc(var(--st,99px)*.16))}
+#hand.cols .card .bl{left:48cqw;top:min(8cqw,calc(var(--st,99px)*.16));font-size:min(30cqw,calc(var(--st,99px)*.76))}
+#hand.cols .card .pt,#hand.cols .card.got .face::after{left:auto;right:5cqw;top:9cqw;padding:3cqw;font-size:14cqw}
+#hand.cols .card.last .pip{display:block;right:8cqw;bottom:6cqw;font-size:46cqw}
+#hand.cols .card.last .pt{top:auto;bottom:10cqw;right:auto;left:8cqw}
+#hand.cols .card .jt{left:46cqw;top:14cqw;font-size:20cqw}
+#hand.cols .card .cat-tl{width:32cqw;height:32cqw}
+#hand.cols .card .cat-big{width:52cqw;height:52cqw}
+#hand.cols .card.t2::before{content:'';position:absolute;left:-2px;right:-2px;top:-5px;height:14px;background:var(--paper);border-radius:9cqw 9cqw 0 0}
+#hand.cols .card:not(.last) .pt{padding:2cqw;font-size:12cqw;right:3cqw}
+#hand.cols .card.sel{transform:translateY(-5px)}
+#hand .card.grp .face{border-color:var(--honey-deep,#B9801E)}
+#hand:not(.cols) .card.g0 .face{box-shadow:inset 0 4px 0 var(--honey)}
+#hand:not(.cols) .card.g1 .face{box-shadow:inset 0 4px 0 var(--teal)}
+.gtag{position:absolute;height:14px;display:grid;place-items:center;border-radius:5px 5px 0 0;background:var(--honey);color:var(--ink);font:900 10px/1 var(--font-sans);white-space:nowrap;overflow:hidden;pointer-events:none}
+/* ---------- 炸弹印章:贴在出的牌上,不盖屏、不拦点击 ---------- */
+.burst{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;display:grid;place-items:center;pointer-events:none;z-index:9;color:var(--card-face);
+  background:var(--ink);clip-path:var(--star);animation:stamp .95s var(--ease-out,ease-out) forwards;
+  --star:polygon(50% 0,61% 18%,79% 9%,80% 29%,100% 34%,87% 50%,100% 66%,80% 71%,79% 91%,61% 82%,50% 100%,39% 82%,21% 91%,20% 71%,0 66%,13% 50%,0 34%,20% 29%,21% 9%,39% 18%)}
+.burst::before{content:'';position:absolute;inset:4px;background:var(--brick);clip-path:var(--star)}
+.burst b{position:relative;font:900 34px/1 var(--font-heading)}
+.burst.sf::before{background:var(--teal)}.burst.sf b,.burst.jk b{font-size:19px}
+.burst.jk{width:112px;height:112px;margin:-56px 0 0 -56px;color:var(--ink)}.burst.jk::before{background:var(--honey)}.burst.jk b{font-size:25px}
+@keyframes stamp{0%{transform:scale(2) rotate(-16deg);opacity:0}16%{transform:scale(.92) rotate(-8deg);opacity:1}24%{transform:scale(1) rotate(-8deg)}72%{transform:scale(1) rotate(-8deg);opacity:1}100%{transform:scale(1.06) rotate(-8deg);opacity:0}}
+.arena.shake{animation:shake .22s .1s}
+@keyframes shake{25%{transform:translate(-3px,2px)}50%{transform:translate(3px,-2px)}75%{transform:translate(-2px,-1px)}}
+@media (prefers-reduced-motion:reduce){.arena.shake{animation:none}}
+/* ---------- 结算升级条 ---------- */
+.res-track{display:grid;gap:5px;margin:10px 0}
+.tk{display:grid;grid-template-columns:30px repeat(13,minmax(0,1fr));gap:2px;align-items:center}
+.tk small{font:800 12px/1 var(--font-sans);color:var(--ink-soft)}
+.tk span{display:grid;place-items:center;height:24px;border-radius:5px;background:var(--line);color:var(--ink-faint);font:900 12px/1 var(--font-num)}
+.tk .past{background:var(--cream);color:var(--ink-soft)}
+.tk.us .up{background:var(--teal-tint);color:var(--teal)}.tk.them .up{background:#F3D9CF;color:var(--brick)}
+.tk.us .now{background:var(--teal);color:var(--card-face)}.tk.them .now{background:var(--brick);color:var(--card-face)}
+/* 三个小按钮 */
+.action-bar .tools .btn:disabled{background:none;border-color:transparent;opacity:.45}
+@media (max-width:420px){.action-bar .tools .btn{padding:0 6px}.action-bar .tools{gap:0}.action-bar .acts .btn{padding:0 10px}}
+.arena:has(.toast.show) .turn-slot{visibility:hidden}
+.toast:not(.show){transition:none}
+/* 横屏:三个理牌按钮挪到顶栏中间的空处,牌桌留给牌 */
+#game.m-l .action-bar{position:static;display:contents}
+#game.m-l .action-bar .acts{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(var(--hand-h,96px) + 12px + env(safe-area-inset-bottom));z-index:25;display:flex;gap:6px}
+#game.m-l .action-bar .tools{position:absolute;left:calc(50% + 18px);transform:translateX(-50%);top:max(4px,env(safe-area-inset-top));z-index:21;display:flex;gap:2px}
+#game.m-l .action-bar .tools .btn{color:var(--ink);min-height:32px;padding:0 9px;font-size:14px}
+/* 结算名次排两列,按钮不被裁 */
+@media (max-height:460px) and (orientation:landscape){
+  #resultDlg .res-order{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+  #resultDlg .sheet-acts{position:sticky;bottom:-14px;margin:8px -18px -14px;padding:8px 18px 12px;background:var(--paper)}
+  .res-track{margin:6px 0}.tk span{height:21px}
+}
+.arena.measuring .played,.arena.measuring .played *{animation:none!important}
+#game.m-l #hand.cols .card .cat-big{width:34cqw;height:34cqw;bottom:16cqw}
+/* 横屏「轮到你」放在按钮左边同一行:放按钮上方会碰到下家的牌 */
+#game.m-l .turn-slot{right:236px;bottom:12px}

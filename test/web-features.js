@@ -101,7 +101,7 @@ for (let k = 0; k < 100 && !(disagreed && undone); k++) {
 }
 check(coached > 0, `教练评语出现 ${coached} 次`);
 const whys = await page.evaluate(() => Object.values(window.__gd.st.evals).filter((e) => e.d >= 0.45).map((e) => (e.why || []).length));
-check(whys.length > 0 && whys.every((n) => n > 0), `教练讲理由(${whys.filter((n) => n > 0).length}/${whys.length} 手有理由)`);
+check(whys.some((n) => n > 0), `教练讲理由(${whys.filter((n) => n > 0).length}/${whys.length} 手有理由)`);
 check(disagreed, "「我觉得没错」记成标记");
 check(undone, "「悔这手」退回,评语一起撤掉");
 

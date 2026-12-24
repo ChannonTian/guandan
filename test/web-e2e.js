@@ -98,7 +98,7 @@ async function runSize(sz) {
         const vw = innerWidth, vh = innerHeight, bad = [];
         const cards = [...document.querySelectorAll("#hand .card")].map((e) => e.getBoundingClientRect());
         for (const r of cards) if (r.left < -1 || r.right > vw + 1 || r.bottom > vh + 1 || r.top < 0) bad.push("手牌出屏");
-        for (const sel of ["#setBtn", "#autoBtn", "#memBtn", "#logBtn", "#sortBtn", "#undoBtn", "#memRow", "#teamsChip", "#playBtn", "#passBtn", "#hintBtn", ".seat.s1 .label", ".seat.s3 .label", ".seat.s2 .label"]) {
+        for (const sel of ["#setBtn", "#autoBtn", "#memBtn", "#logBtn", "#sfBtn", "#sortBtn", "#undoBtn", "#memRow", "#teamsChip", "#playBtn", "#passBtn", "#hintBtn", ".seat.s1 .label", ".seat.s3 .label", ".seat.s2 .label"]) {
           const e = document.querySelector(sel); if (!e || e.hidden) continue;
           const r = e.getBoundingClientRect();
           if (r.left < 0 || r.right > vw || r.bottom > vh || r.top < 0) bad.push(sel + " 出屏");
@@ -107,7 +107,7 @@ async function runSize(sz) {
           const r = document.querySelector(`.seat.s${s} .played`).getBoundingClientRect();
           if (r.width && (r.left < 0 || r.right > vw)) bad.push(`座位${s}出牌出屏`);
         }
-        const bs = ["#sortBtn", "#undoBtn", "#passBtn", "#hintBtn", "#playBtn"].map((q) => document.querySelector(q)).filter((e) => e && !e.hidden).map((e) => e.getBoundingClientRect());
+        const bs = ["#sfBtn", "#sortBtn", "#undoBtn", "#passBtn", "#hintBtn", "#playBtn"].map((q) => document.querySelector(q)).filter((e) => e && !e.hidden).map((e) => e.getBoundingClientRect());
         for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
           const A = bs[i], B = bs[j];
           if (A.left < B.right - 1 && B.left < A.right - 1 && A.top < B.bottom - 1 && B.top < A.bottom - 1) bad.push("操作按钮重叠");
