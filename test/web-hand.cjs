@@ -44,9 +44,12 @@ const check = (ok, w) => { if (!ok) { bad++; console.log('FAIL ' + w); } else if
       s = await S(); check(s.grp === 5, T + '刷新后组还在');
       if (mode === 'col') {
         // 从没理过的最高一列最底下往上划
-        const r = await p.evaluate(() => { const by = {}; document.querySelectorAll('#hand .card:not(.grp)').forEach((e) => { const b = e.getBoundingClientRect(); const k = Math.round(b.left) + '|' + (b.bottom > document.querySelector('#hand').getBoundingClientRect().bottom - 8); (by[k] ??= []).push([b.left + b.width / 2, b.top + 5]); }); return Object.entries(by).filter(([k]) => k.endsWith('true')).map(([, v]) => v).sort((a, b) => b.length - a.length)[0]; });
+        const r = await p.evaluate(() => { const by = {}; document.querySelectorAll('#hand .card:not(.grp)').forEach((e) => { const b = e.getBoundingClientRect(); (by[Math.round(b.left)] ??= []).push([b.left + b.width / 2, b.top + 5, b.bottom]); });
+          // 分两层时同一 x 上有两列:只取底边连着的最下面一列
+          return Object.values(by).map((v) => { v.sort((a, b) => a[1] - b[1]); const last = v.length - 1; let k = last; while (k > 0 && v[k][1] - v[k - 1][1] < 40 && v[last][2] - v[k - 1][2] < 95) k--; return v.slice(k); }).sort((a, b) => b.length - a.length)[0]; });
+        check(r.length >= 2, T + '找到至少两张的一列');
         await p.mouse.move(...r[r.length - 1]); await p.mouse.down(); await p.mouse.move(r[0][0], r[0][1], { steps: 12 }); await p.mouse.up();
-        s = await S(); check(s.sel === r.length, `${T}往上划选一列 ${s.sel}/${r.length}`);
+        s = await S(); check(s.sel >= 2 && s.sel === r.length, `${T}往上划选一列 ${s.sel}/${r.length}`);
         await p.evaluate(() => document.querySelector('#arena').click());
       }
       await tapGroup(); await p.click('#playBtn'); await p.waitForTimeout(250);
